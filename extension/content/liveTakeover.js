@@ -1,0 +1,257 @@
+// Replaces https://live.youtube.com/* HTML and CSS with the Live for YouTube dashboard app.
+
+(() => {
+  if (window.__ytLiveTakeoverBooted) return;
+  window.__ytLiveTakeoverBooted = true;
+
+  if (document.contentType && !document.contentType.includes("html")) {
+    if (document.documentElement) {
+      document.documentElement.dataset.ytliveMounted = "true";
+    }
+    return;
+  }
+
+  // Kick off local assets, storage read, JS module compile, and background data prewarm
+  // immediately at document_start so they overlap with live.youtube.com DOMContentLoaded.
+  const INITIAL_STORAGE_KEYS = [
+    "ytlive_prefs_v1",
+    "ytlive_hidden_streams_v1",
+    "ytlive_hidden_channels_v1",
+    "ytlive_game_slugs_v1",
+    "ytlive_session_v1",
+    "ytlive_home_cache_v1",
+    "ytlive_subs_cache_v1"
+  ];
+
+  const appHtmlPromise = fetch(chrome.runtime.getURL("app.html")).then((res) => {
+    if (!res.ok) {
+      throw new Error(`Failed to fetch app.html (${res.status})`);
+    }
+    return res.text();
+  });
+
+  // Pre-fetch styles.css at document_start and rewrite relative font URLs so it can be
+  // applied synchronously in mountAppShell without waiting on an async stylesheet load event.
+  const stylesCssPromise = fetch(chrome.runtime.getURL("styles.css"))
+    .then((res) => (res.ok ? res.text() : ""))
+    .then((css) => {
+      if (!css) return "";
+      const fontsBase = chrome.runtime.getURL("fonts/");
+      return css.replace(/url\((['"]?)fonts\//g, (_, quote) => `url(${quote}${fontsBase}`);
+    })
+    .catch(() => "");
+
+  const storagePromise =
+    chrome?.storage?.local?.get
+      ? chrome.storage.local.get(INITIAL_STORAGE_KEYS).catch(() => ({}))
+      : Promise.resolve({});
+
+  const appModulePromise = import(chrome.runtime.getURL("src/app.js"));
+
+  // Start TCP/QUIC/TLS handshakes to YouTube's thumbnail and avatar CDNs right at document_start.
+  try {
+    const preconnectHost = document.head || document.documentElement;
+    if (preconnectHost) {
+      for (const origin of ["https://i.ytimg.com", "https://yt3.ggpht.com"]) {
+        const link = document.createElement("link");
+        link.rel = "preconnect";
+        link.href = origin;
+        preconnectHost.appendChild(link);
+      }
+    }
+  } catch {
+    // Ignore early preconnect errors.
+  }
+
+  // Prewarm home feed and subscriptions in the service worker immediately for home routes.
+  try {
+    const path = (location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+    const isHomeRoute = !path || path === "browse" || path === "browse/all";
+    if (isHomeRoute && typeof chrome?.runtime?.sendMessage === "function") {
+      const navEntry = performance?.getEntriesByType?.("navigation")?.[0];
+      const isReload = navEntry?.type === "reload";
+      chrome.runtime.sendMessage({ type: "YT_PREWARM_HOME", force: isReload }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
+  } catch {
+    // Ignore transient messaging errors during early navigation.
+  }
+
+  let takeoverHtmlPolicy;
+  function toTrustedHtml(html) {
+    if (takeoverHtmlPolicy === undefined) {
+      if (globalThis.trustedTypes?.createPolicy) {
+        try {
+          takeoverHtmlPolicy = globalThis.trustedTypes.createPolicy("ytlive-takeover", {
+            createHTML: (value) => value
+          });
+        } catch {
+          takeoverHtmlPolicy = null;
+        }
+      } else {
+        takeoverHtmlPolicy = null;
+      }
+    }
+    return takeoverHtmlPolicy ? takeoverHtmlPolicy.createHTML(html) : html;
+  }
+
+  function waitForDomReady() {
+    if (document.readyState !== "loading") {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      document.addEventListener("DOMContentLoaded", resolve, { once: true });
+    });
+  }
+
+  function clearAttributes(node) {
+    if (!node?.attributes) return;
+    for (const attr of Array.from(node.attributes)) {
+      node.removeAttribute(attr.name);
+    }
+  }
+
+  function resolveExtensionHref(rawHref) {
+    if (!rawHref) return "";
+    if (/^(https?:|data:|blob:|chrome-extension:)/i.test(rawHref)) {
+      return rawHref;
+    }
+    return chrome.runtime.getURL(rawHref.replace(/^\/+/, ""));
+  }
+
+  function waitForStylesheet(linkEl) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      linkEl.addEventListener("load", done, { once: true });
+      linkEl.addEventListener("error", done, { once: true });
+      setTimeout(done, 500);
+    });
+  }
+
+  function nukeOriginalDocument() {
+    const root = document.documentElement;
+    clearAttributes(root);
+    root.setAttribute("lang", "en");
+
+    try {
+      if ("adoptedStyleSheets" in document) {
+        document.adoptedStyleSheets = [];
+      }
+    } catch {
+      // ignore
+    }
+
+    let head = document.head;
+    let body = document.body;
+
+    for (const child of Array.from(root.childNodes)) {
+      if (child !== head && child !== body) {
+        child.remove();
+      }
+    }
+
+    if (!head) {
+      head = document.createElement("head");
+      root.prepend(head);
+    } else {
+      clearAttributes(head);
+      head.replaceChildren();
+    }
+
+    if (!body) {
+      body = document.createElement("body");
+      root.appendChild(body);
+    } else {
+      clearAttributes(body);
+      body.replaceChildren();
+    }
+
+    for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      node.remove();
+    }
+  }
+
+  function mountAppShell(appHtmlText, stylesCssText = "") {
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(toTrustedHtml(appHtmlText), "text/html");
+    const stylesheetPromises = [];
+
+    for (const child of Array.from(parsed.head.children)) {
+      if (child.tagName === "SCRIPT") continue;
+      if (
+        stylesCssText &&
+        child.tagName === "LINK" &&
+        (child.getAttribute("rel") || "").toLowerCase() === "stylesheet" &&
+        (child.getAttribute("href") || "").replace(/^\/+/, "") === "styles.css"
+      ) {
+        const styleEl = document.createElement("style");
+        styleEl.dataset.ytliveStyles = "true";
+        styleEl.textContent = stylesCssText;
+        document.head.appendChild(styleEl);
+        continue;
+      }
+      const imported = document.importNode(child, true);
+      if (imported.tagName === "LINK" && imported.hasAttribute("href")) {
+        const resolved = resolveExtensionHref(imported.getAttribute("href"));
+        imported.setAttribute("href", resolved);
+        if ((imported.getAttribute("rel") || "").toLowerCase() === "stylesheet") {
+          stylesheetPromises.push(waitForStylesheet(imported));
+        }
+      }
+      document.head.appendChild(imported);
+    }
+
+    document.title = parsed.title || "Live for YouTube";
+
+    for (const node of Array.from(parsed.body.childNodes)) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "SCRIPT") {
+        continue;
+      }
+      document.body.appendChild(document.importNode(node, true));
+    }
+
+    return stylesheetPromises;
+  }
+
+  async function takeOverPage() {
+    try {
+      const [appHtmlText, stylesCssText] = await Promise.all([
+        appHtmlPromise,
+        stylesCssPromise,
+        waitForDomReady()
+      ]);
+      if (document.contentType && !document.contentType.includes("html")) {
+        document.documentElement.dataset.ytliveMounted = "true";
+        return;
+      }
+
+      nukeOriginalDocument();
+      const stylesheetPromises = mountAppShell(appHtmlText, stylesCssText);
+
+      // Boot the app synchronously from preloaded storage so translations and initial cards
+      // are already in the DOM before the cloak lifts.
+      const [mod, initialStorage] = await Promise.all([appModulePromise, storagePromise]);
+      const bootPromise =
+        typeof mod?.bootApp === "function" ? mod.bootApp({ initialStorage, storagePromise }) : Promise.resolve();
+
+      if (stylesheetPromises.length > 0) {
+        await Promise.all(stylesheetPromises);
+      }
+      document.documentElement.dataset.ytliveMounted = "true";
+      await bootPromise;
+    } catch (err) {
+      console.error("[Live for YouTube] Failed to mount on live.youtube.com:", err);
+      if (document.documentElement) {
+        document.documentElement.dataset.ytliveMounted = "true";
+      }
+    }
+  }
+
+  takeOverPage();
+})();

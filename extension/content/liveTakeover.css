@@ -1,0 +1,14 @@
+/* Cloak original live.youtube.com 404 markup until the YouTube Live app stylesheet loads */
+
+html:not([data-ytlive-mounted="true"]),
+html:not([data-ytlive-mounted="true"]) body {
+  background: #0e0e10 !important;
+  color: #f1f1f1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+html:not([data-ytlive-mounted="true"]) body > * {
+  display: none !important;
+}

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Live for YouTube"
+  },
+  "extDescription": {
+    "message": "live.youtube.com でライブ配信を閲覧・視聴。配信中の登録チャンネル、視聴者数ソート、ゲーム一覧、ライブチャットに対応。"
+  },
+  "actionTitle": {
+    "message": "Live for YouTube を開く"
+  }
+}
