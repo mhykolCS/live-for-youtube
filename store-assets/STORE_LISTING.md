@@ -37,6 +37,28 @@ DISCLAIMER
 Live for YouTube is an unofficial third-party browser extension and is not affiliated with, endorsed by, or sponsored by YouTube™ or Google LLC.
 ```
 
+## Japanese Localized Description (`ja` - Copy & Paste Directly Into CWS)
+```text
+live.youtube.com を高速なダークモード対応の YouTube™ ライブ配信ディレクトリおよび視聴ページに変える拡張機能です。外部サーバー、API キー、追加アカウントは一切不要です。
+
+主な機能
+
+• live.youtube.com で直接動作: live.youtube.com に直接アクセスするか、ツールバーアイコン、または YouTube サイドバーの「ホーム」の下に追加される「ライブ」ボタンから開けます。
+• 専用視聴ページとライブチャット: live.youtube.com/watch で YouTube 公式プレーヤーをカスタム操作バー付きで視聴できます。自動ライブ同期、開閉可能なライブチャット、高評価/低評価、チャンネル登録/解除、ギフトパネル呼び出し、チャンネル情報、関連ライブ、アーカイブ一覧に対応。
+• 配信中の登録チャンネル一覧: ログイン中の YouTube セッションから現在配信中の登録チャンネルを自動表示し、視聴者数やプレイ中のゲームも確認できます。
+• ライブを探す: 人気のライブ、おすすめのライブ、登録チャンネル、ゲーム、スポーツ、ニュース、音楽、雑談・IRL、ポッドキャストに対応。地域、配信言語、カテゴリ、視聴者数順 (多い順 / 少ない順 / YouTube 順) で整理できます。
+• 24時間ループ配信と非表示管理: 24時間ループ配信をワンクリックで除外できるほか、カードメニューから個別の配信やチャンネルを非表示にし、設定画面でいつでも管理できます。
+• ゲームを探す: YouTube Gaming で配信中の人気ゲームを縦長ボックスアートで一覧表示し、タイトル絞り込みやゲーム別のライブ配信ページ (/games/minecraft、/games/valorant など) にすぐ移動できます。
+• 初回選択ダイアログと任意設定: YouTube のライブ配信リンクを初めて開いたときに、live.youtube.com で視聴するか YouTube のまま視聴するかを選択できます。設定画面では最大画質の上限ロックやスクロールバー表示も任意で切り替え可能です。
+• ライブ限定検索と履歴操作: / キーですぐにライブ配信のみを検索でき、ブラウザの戻る/進むにも自然に対応します。
+• 多言語 UI: 日本語、英語、英語 (インド)、簡体字中国語、繁体字中国語、ヒンディー語に対応。
+• 100% ローカル動作・軽量設計: ブラウザの既存 YouTube セッションのみを使用し、閉じた状態でのバックグラウンド通信や外部サーバー送信は行いません。
+
+免責事項
+
+Live for YouTube は非公式のサードパーティ製ブラウザ拡張機能であり、YouTube™ または Google LLC とは一切関係なく、提携・承認・後援を受けたものではありません。
+```
+
 ---
 
 ## Chrome Web Store Privacy Tab
@@ -92,6 +114,12 @@ Provides a dedicated live-stream browsing and watching experience for YouTube on
   3. `store-assets/screenshot-3-browse-games.png`
   4. `store-assets/screenshot-4-settings.png`
   5. `store-assets/screenshot-5-youtube-sidebar.png`
+- **Japanese (`ja`) localized screenshots (`1280x800` opaque 24-bit PNG):**
+  1. `store-assets/ja/screenshot-1-browse-live.png`
+  2. `store-assets/ja/screenshot-2-watch-live.png`
+  3. `store-assets/ja/screenshot-3-browse-games.png`
+  4. `store-assets/ja/screenshot-4-settings.png`
+  5. `store-assets/ja/screenshot-5-youtube-sidebar.png`
 - **Small promo tile (`440x280` opaque 24-bit PNG):** `store-assets/promo-small-440x280.png`
 - **Marquee promo tile (`1400x560` opaque 24-bit PNG):** `store-assets/promo-marquee-1400x560.png`
 - **Privacy Policy URL:** `https://mhykolcs.github.io/live-for-youtube/privacy/` (hosted from `docs/privacy/index.html` via GitHub Pages).
