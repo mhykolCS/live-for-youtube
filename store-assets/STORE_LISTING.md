@@ -68,7 +68,7 @@ Check: **"I certify that my data usage complies with the Chrome Web Store Develo
   5. `store-assets/screenshot-5-youtube-sidebar.png`
 - **Small promo tile (`440x280` opaque 24-bit PNG):** `store-assets/promo-small-440x280.png`
 - **Marquee promo tile (`1400x560` opaque 24-bit PNG):** `store-assets/promo-marquee-1400x560.png`
-- **Privacy Policy:** Host `store-assets/PRIVACY_POLICY.md` at a public HTTPS URL (for example on GitHub Pages) and paste that URL into the Privacy Practices tab.
+- **Privacy Policy:** `https://mhykolcs.github.io/live-for-youtube/privacy/` (hosted from `docs/privacy/index.html` via GitHub Pages).
 
 ## Packaging the Upload ZIP (PowerShell)
 Zip only the contents of `extension/` (so `manifest.json` is at the root of the ZIP):
