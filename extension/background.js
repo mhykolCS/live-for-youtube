@@ -28,8 +28,10 @@ import {
   hydrateSessionState,
   searchLiveStreams,
   setBeforeInnerTubeHook,
+  setChannelSubscription,
   setOnSessionUpdated,
-  setSapisidProvider
+  setSapisidProvider,
+  setVideoLikeStatus
 } from "./src/ytApi.js";
 
 const YT_BASE = "https://www.youtube.com";
@@ -40,7 +42,8 @@ const ALLOWED_INNERTUBE_HEADERS = new Set([
   "X-YouTube-Client-Name",
   "X-YouTube-Client-Version",
   "X-Goog-AuthUser",
-  "X-Goog-PageId"
+  "X-Goog-PageId",
+  "X-Origin"
 ]);
 
 const SW_CACHE_TTL_MS = 25_000;
@@ -53,12 +56,18 @@ let swStorageHydrated = false;
 let swStoragePromise = null;
 let swPrefs = { ...DEFAULT_PREFS };
 
-let sapisidCache = { value: null, checkedAt: 0 };
+let sapisidCache = { cookies: null, checkedAt: 0 };
 let sapisidEpoch = 0;
 let swCacheEpoch = 0;
 const swKeyEpochs = new Map();
 const swResultCache = new Map();
 const swInFlight = new Map();
+
+function invalidateSubsSwCache() {
+  swKeyEpochs.set("subsLive", (swKeyEpochs.get("subsLive") || 0) + 1);
+  swResultCache.delete("subsLive");
+  swInFlight.delete("subsLive");
+}
 
 async function ensureOriginRule() {
   const extId = chrome.runtime.id;
@@ -157,46 +166,70 @@ if (chrome?.cookies?.onChanged) {
       (!domain || /(?:^|\.)youtube\.com$/i.test(domain))
     ) {
       sapisidEpoch += 1;
-      sapisidCache = { value: null, checkedAt: 0 };
-      swKeyEpochs.set("subsLive", (swKeyEpochs.get("subsLive") || 0) + 1);
-      swResultCache.delete("subsLive");
-      swInFlight.delete("subsLive");
+      sapisidCache = { cookies: null, checkedAt: 0 };
+      invalidateSubsSwCache();
     }
   });
 }
 
-async function getCachedSapisidValue() {
+async function sha1Hex(input) {
+  const data = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-1", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getCachedSapisidCookies() {
   if (!chrome?.cookies?.get) return null;
   const now = Date.now();
   if (sapisidCache.checkedAt > 0 && now - sapisidCache.checkedAt < SAPISID_CACHE_TTL_MS) {
-    return sapisidCache.value;
+    return sapisidCache.cookies;
   }
   const myEpoch = sapisidEpoch;
-  const cookieNames = ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"];
+  const cookieNames = ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"];
   const cookies = await Promise.all(
     cookieNames.map((name) =>
       chrome.cookies.get({ url: YT_BASE, name }).catch(() => null)
     )
   );
-  const value = cookies.find((c) => c?.value)?.value || null;
+  const byName = {
+    SAPISID: cookies[0]?.value || "",
+    "__Secure-1PAPISID": cookies[1]?.value || "",
+    "__Secure-3PAPISID": cookies[2]?.value || ""
+  };
+  const hasAny = Boolean(byName.SAPISID || byName["__Secure-1PAPISID"] || byName["__Secure-3PAPISID"]);
+  const result = hasAny ? byName : null;
   if (myEpoch === sapisidEpoch) {
-    sapisidCache = { value, checkedAt: Date.now() };
+    sapisidCache = { cookies: result, checkedAt: Date.now() };
   }
-  return value;
+  return result;
 }
 
 async function computeSapisidHash() {
-  const sapisid = await getCachedSapisidValue();
-  if (!sapisid) return null;
+  const byName = await getCachedSapisidCookies();
+  if (!byName) return null;
 
   const ts = Math.floor(Date.now() / 1000);
-  const input = `${ts} ${sapisid} ${YT_BASE}`;
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest("SHA-1", data);
-  const hex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `SAPISIDHASH ${ts}_${hex}`;
+  const sapisid = byName.SAPISID || byName["__Secure-3PAPISID"] || "";
+  const sapisid1p = byName["__Secure-1PAPISID"] || "";
+  const sapisid3p = byName["__Secure-3PAPISID"] || "";
+  const parts = [];
+
+  if (sapisid) {
+    const hex = await sha1Hex(`${ts} ${sapisid} ${YT_BASE}`);
+    parts.push(`SAPISIDHASH ${ts}_${hex}`);
+  }
+  if (sapisid1p) {
+    const hex = await sha1Hex(`${ts} ${sapisid1p} ${YT_BASE}`);
+    parts.push(`SAPISID1PHASH ${ts}_${hex}`);
+  }
+  if (sapisid3p) {
+    const hex = await sha1Hex(`${ts} ${sapisid3p} ${YT_BASE}`);
+    parts.push(`SAPISID3PHASH ${ts}_${hex}`);
+  }
+
+  return parts.length > 0 ? parts.join(" ") : null;
 }
 
 // Wire ytApi hooks so direct SW execution shares DNR readiness, cached SAPISID, and session persistence.
@@ -229,7 +262,7 @@ function clearSwCaches() {
   swKeyEpochs.clear();
   swResultCache.clear();
   swInFlight.clear();
-  sapisidCache = { value: null, checkedAt: 0 };
+  sapisidCache = { cookies: null, checkedAt: 0 };
 }
 
 function setSwCacheEntry(key, value, ttlMs) {
@@ -348,6 +381,12 @@ const API_METHODS = {
   fetchVideoGamesBatch: (args) => fetchVideoGamesBatch(args?.[0] || [], args?.[1] || {}),
   fetchWatchPageData: (args) => fetchWatchPageData(args?.[0], args?.[1] || {}),
   fetchChannelWatchExtras: (args) => fetchChannelWatchExtras(args?.[0], args?.[1] || {}),
+  setVideoLikeStatus: (args) => setVideoLikeStatus(args?.[0], args?.[1], args?.[2] || {}),
+  setChannelSubscription: (args) =>
+    setChannelSubscription(args?.[0], args?.[1], args?.[2] || {}).then((result) => {
+      invalidateSubsSwCache();
+      return result;
+    }),
   getSessionState: () => Promise.resolve(getSessionState())
 };
 
@@ -371,6 +410,7 @@ async function handleApiCall(message) {
     return {
       ok: false,
       error: err?.message || `${method} failed`,
+      code: err?.code || "",
       session: getSessionState()
     };
   }
@@ -407,7 +447,7 @@ async function handleFetchText(message) {
 
 async function handleInnerTube(message) {
   const endpoint = String(message?.endpoint || "");
-  if (!/^[a-zA-Z0-9_-]+$/.test(endpoint)) {
+  if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(endpoint)) {
     return { ok: false, status: 400, error: "Invalid InnerTube endpoint" };
   }
 
@@ -425,6 +465,7 @@ async function handleInnerTube(message) {
   if (message?.authenticated) {
     const auth = await computeSapisidHash();
     if (auth) headers["Authorization"] = auth;
+    if (!headers["X-Origin"]) headers["X-Origin"] = YT_BASE;
   }
 
   try {

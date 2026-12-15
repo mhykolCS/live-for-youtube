@@ -628,6 +628,27 @@
   let moviePlayerPoll = null;
   const boundVideos = new WeakSet();
 
+  // Startup live-edge sync controller state
+  const MAX_LIVE_SYNC_ATTEMPTS = 4;
+  const LIVE_SYNC_RETRY_COOLDOWN_MS = 1400;
+  const LIVE_SYNC_SEEKING_GRACE_MS = 2500;
+  const LIVE_SYNC_SETTLE_AT_HEAD_MS = 1600;
+  const LIVE_SYNC_MAX_PLAYING_MS = 9000;
+  const LIVE_SYNC_INITIAL_BEHIND_SEC = 15;
+  const LIVE_SYNC_POST_SEEK_BEHIND_SEC = 45;
+  const LIVE_SYNC_BUFFERING_ZERO_DELAY_MS = 700;
+
+  let userOverrodeLivePosition = false;
+  let startupLiveSyncSettled = false;
+  let liveSyncAtHeadSince = 0;
+  let liveSyncAtHeadStartTime = 0;
+  let liveSyncPlayingSince = 0;
+  let liveSyncPlayingStartTime = 0;
+  let liveSyncBufferingBehindSince = 0;
+  let liveSyncHadPlaying = false;
+  let liveSyncAttempts = 0;
+  let lastLiveSyncSeekAt = 0;
+
   const ui = {};
 
   function safeCall(fn, fallback = null) {
@@ -780,6 +801,14 @@
     return true;
   }
 
+  function getConfirmedLiveStatus() {
+    const vd = safeCall(() => mp?.getVideoData?.(), null);
+    if (vd && typeof vd.isLive === "boolean") {
+      return vd.isLive ? "live" : "vod";
+    }
+    return "unknown";
+  }
+
   function getTimingInfo() {
     const live = isLiveStream();
     const prog = safeCall(() => mp?.getProgressState?.(), null);
@@ -854,6 +883,230 @@
     if (!mp || !timing.seekable) return;
     const clamped = Math.max(timing.start, Math.min(timing.end, targetSec));
     safeCall(() => mp.seekTo(clamped, allowSeekAhead));
+  }
+
+  function seekPlayerToLiveHead(timing = null, { fallbackToSeekEnd = false } = {}) {
+    if (!mp) return false;
+    if (!fallbackToSeekEnd && typeof mp.seekToLiveHead === "function") {
+      const ok = safeCall(() => {
+        mp.seekToLiveHead(true);
+        return true;
+      }, false);
+      if (ok) return true;
+    }
+    const info = timing || getTimingInfo();
+    if (info.seekable && info.end > 0) {
+      seekToWindowSec(info, info.end, true);
+      return true;
+    }
+    if (typeof mp.seekToLiveHead === "function") {
+      return safeCall(() => {
+        mp.seekToLiveHead(true);
+        return true;
+      }, false);
+    }
+    return false;
+  }
+
+  function markUserLivePositionControl() {
+    userOverrodeLivePosition = true;
+    startupLiveSyncSettled = true;
+  }
+
+  function resetLiveSyncProgressTimers() {
+    liveSyncAtHeadSince = 0;
+    liveSyncPlayingSince = 0;
+    liveSyncBufferingBehindSince = 0;
+  }
+
+  function getRawLiveState() {
+    if (!mp) return null;
+    const status = getConfirmedLiveStatus();
+    if (status !== "live") {
+      return { status };
+    }
+
+    const prog = safeCall(() => mp.getProgressState?.(), null);
+    const hasProg = Boolean(prog && typeof prog === "object");
+
+    const sStart = hasProg ? Number(prog.seekableStart) : NaN;
+    const sEnd = hasProg ? Number(prog.seekableEnd) : NaN;
+    const pDur = hasProg ? Number(prog.duration) : NaN;
+    const pCur = hasProg ? Number(prog.current) : NaN;
+
+    const apiDur = Number(safeCall(() => mp.getDuration?.(), 0)) || 0;
+    const apiCur = Number(safeCall(() => mp.getCurrentTime?.(), 0)) || 0;
+
+    const end =
+      Number.isFinite(sEnd) && sEnd > 0
+        ? sEnd
+        : Number.isFinite(pDur) && pDur > 0
+          ? pDur
+          : apiDur > 0
+            ? apiDur
+            : 0;
+    const start = Number.isFinite(sStart) && sStart >= 0 && sStart < end ? sStart : 0;
+    const rawCurrent =
+      Number.isFinite(pCur) && pCur >= 0
+        ? pCur
+        : Number.isFinite(apiCur) && apiCur >= 0
+          ? apiCur
+          : 0;
+
+    const windowSpan = Math.max(0, end - start);
+    const seekable = windowSpan > 5;
+
+    let isAtHead = null;
+    if (hasProg && typeof prog.isAtLiveHead === "boolean") {
+      isAtHead = prog.isAtLiveHead;
+    } else if (typeof mp.isAtLiveHead === "function") {
+      const flag = safeCall(() => mp.isAtLiveHead(), null);
+      if (typeof flag === "boolean") isAtHead = flag;
+    }
+
+    const allowSeeking = hasProg && typeof prog.allowSeeking === "boolean" ? prog.allowSeeking : true;
+    const effectiveCurrent = Math.max(start, Math.min(end, rawCurrent));
+    const behind = seekable ? Math.max(0, end - effectiveCurrent) : 0;
+
+    return {
+      status: "live",
+      start,
+      end,
+      windowSpan,
+      rawCurrent,
+      seekable,
+      allowSeeking,
+      behind,
+      isAtHead
+    };
+  }
+
+  function ensureStartupLiveEdge() {
+    if (!mp || startupLiveSyncSettled || userOverrodeLivePosition) return;
+    if (document.hidden || isAdActive() || isErrorActive()) {
+      resetLiveSyncProgressTimers();
+      return;
+    }
+
+    const v = getActiveVideo();
+    const mpState = safeCall(() => mp.getPlayerState?.(), -1);
+    if (mpState === 0 || (v && v.ended)) {
+      startupLiveSyncSettled = true;
+      return;
+    }
+
+    const raw = getRawLiveState();
+    if (!raw || raw.status === "unknown") return;
+    if (raw.status === "vod") {
+      startupLiveSyncSettled = true;
+      return;
+    }
+
+    const now = Date.now();
+    const ps = getPlayerState();
+    const playing = v ? Boolean(!v.paused && !v.ended && v.readyState >= 2) : mpState === 1;
+    const curTime = v ? Number(v.currentTime) || 0 : raw.rawCurrent;
+
+    if (playing) {
+      liveSyncHadPlaying = true;
+      if (!liveSyncPlayingSince) {
+        liveSyncPlayingSince = now;
+        liveSyncPlayingStartTime = curTime;
+      } else if (
+        now - liveSyncPlayingSince >= LIVE_SYNC_MAX_PLAYING_MS &&
+        (!v || Math.abs(curTime - liveSyncPlayingStartTime) >= 0.4)
+      ) {
+        startupLiveSyncSettled = true;
+        return;
+      }
+    } else {
+      liveSyncPlayingSince = 0;
+    }
+
+    const canSeekDvr = raw.seekable && raw.allowSeeking;
+    const behindThreshold =
+      liveSyncAttempts > 0
+        ? LIVE_SYNC_POST_SEEK_BEHIND_SEC
+        : raw.isAtHead === false
+          ? LIVE_SYNC_INITIAL_BEHIND_SEC
+          : 20;
+    const atLiveEdge =
+      !canSeekDvr ||
+      (raw.isAtHead === true && raw.behind <= 60) ||
+      raw.behind <= behindThreshold;
+
+    if (atLiveEdge) {
+      liveSyncBufferingBehindSince = 0;
+      if (playing) {
+        if (!liveSyncAtHeadSince) {
+          liveSyncAtHeadSince = now;
+          liveSyncAtHeadStartTime = curTime;
+        } else {
+          const elapsed = now - liveSyncAtHeadSince;
+          const advanced = curTime - liveSyncAtHeadStartTime;
+          if (elapsed >= LIVE_SYNC_SETTLE_AT_HEAD_MS && (!v || advanced >= 0.4)) {
+            startupLiveSyncSettled = true;
+          }
+        }
+      } else {
+        liveSyncAtHeadSince = 0;
+      }
+      return;
+    }
+
+    liveSyncAtHeadSince = 0;
+
+    if (liveSyncAttempts >= MAX_LIVE_SYNC_ATTEMPTS) {
+      startupLiveSyncSettled = true;
+      return;
+    }
+
+    // Do not jump while paused if the stream already started playing (for example, paused via PiP or media key).
+    if (ps === 2 && liveSyncHadPlaying) {
+      liveSyncBufferingBehindSince = 0;
+      return;
+    }
+
+    // Wait for playback to load an actual starting position so normal live-head initialization is not interrupted.
+    const hasDecodedFrame = Boolean(v && v.readyState >= 2);
+    const hasExplicitPosition = raw.rawCurrent > 0.25 && ps !== -1;
+    let readyToSeek = playing || hasDecodedFrame || hasExplicitPosition;
+
+    if (!readyToSeek && (ps === 3 || ps === 2) && raw.end > 20) {
+      if (!liveSyncBufferingBehindSince) {
+        liveSyncBufferingBehindSince = now;
+      } else if (now - liveSyncBufferingBehindSince >= LIVE_SYNC_BUFFERING_ZERO_DELAY_MS) {
+        readyToSeek = true;
+      }
+    } else if (!readyToSeek) {
+      liveSyncBufferingBehindSince = 0;
+    }
+
+    if (!readyToSeek) return;
+    if (v && v.seeking && liveSyncAttempts > 0 && now - lastLiveSyncSeekAt < LIVE_SYNC_SEEKING_GRACE_MS) {
+      return;
+    }
+    if (now - lastLiveSyncSeekAt < LIVE_SYNC_RETRY_COOLDOWN_MS) return;
+
+    liveSyncBufferingBehindSince = 0;
+    liveSyncPlayingSince = 0;
+    lastLiveSyncSeekAt = now;
+    liveSyncAttempts += 1;
+    autoplayPlayingSince = 0;
+
+    const fallbackToSeekEnd = liveSyncAttempts >= 3 && raw.end > 0;
+    const didSeek = seekPlayerToLiveHead(
+      {
+        start: raw.start,
+        end: raw.end,
+        seekable: raw.seekable
+      },
+      { fallbackToSeekEnd }
+    );
+
+    if (didSeek && (!userControlledPlayback || ps === 1 || ps === 3)) {
+      safeCall(() => mp.playVideo?.());
+    }
   }
 
   function getCaptionTracks() {
@@ -1274,6 +1527,7 @@
   function handlePlayerStateChange(state) {
     if (state === 0) {
       startupAutoplaySettled = true;
+      startupLiveSyncSettled = true;
       clearAutoplayTimers();
     } else if (
       (state === -1 || state === 2 || state === 5) &&
@@ -1287,6 +1541,7 @@
         attemptStartupAutoplay();
       }, 90);
     } else if (state === 1 || state === 3) {
+      ensureStartupLiveEdge();
       enforceMaxQualityCap();
     }
     syncUi();
@@ -1315,6 +1570,7 @@
     const v = getActiveVideo();
     const ps = getPlayerState();
     if (ps === 1 || ps === 3) {
+      markUserLivePositionControl();
       safeCall(() => mp.pauseVideo());
       if (v && !v.paused) safeCall(() => v.pause());
       if (!silent) flashBezel(ICONS.pause);
@@ -1374,6 +1630,7 @@
     if (!mp) return;
     const timing = getTimingInfo();
     if (!timing.seekable) return;
+    markUserLivePositionControl();
     seekToWindowSec(timing, timing.current + deltaSec, true);
     flashBezel(null, `${deltaSec > 0 ? "+" : ""}${deltaSec}${pText("secondsUnit")}`);
     showControlsTemporarily();
@@ -1383,10 +1640,9 @@
   function jumpToLive() {
     if (!mp) return;
     markUserPlaybackControl();
+    markUserLivePositionControl();
     const timing = getTimingInfo();
-    if (timing.seekable) {
-      seekToWindowSec(timing, timing.end, true);
-    }
+    seekPlayerToLiveHead(timing);
     safeCall(() => mp.playVideo());
     showControlsTemporarily();
     syncUi();
@@ -1589,6 +1845,9 @@
             label: r === 1 ? pText("normal") : String(r),
             selected: Math.abs(curRate - r) < 0.01,
             onSelect: () => {
+              if (Math.abs(r - 1) > 0.01) {
+                markUserLivePositionControl();
+              }
               safeCall(() => mp.setPlaybackRate(r));
               closeMenu();
               syncUi();
@@ -1651,6 +1910,8 @@
     if (adActive) {
       autoplayPlayingSince = 0;
       bufferedPausedSince = 0;
+      resetLiveSyncProgressTimers();
+      liveSyncHadPlaying = false;
     } else if (wasAdActive && !errorActive && !startupAutoplaySettled && !userControlledPlayback && !document.hidden) {
       scheduleStartupAutoplayBurst();
     }
@@ -1662,6 +1923,7 @@
 
     hideExtraEmbedOverlays();
     updateAutoplaySettlement();
+    ensureStartupLiveEdge();
     enforceMaxQualityCap();
 
     const ps = getPlayerState();
@@ -1969,6 +2231,7 @@
       e.preventDefault();
       e.stopPropagation();
       markUserPlaybackControl();
+      markUserLivePositionControl();
       isScrubbing = true;
       overlay.classList.add("is-scrubbing");
       safeCall(() => progressWrap.setPointerCapture(e.pointerId));
@@ -1988,7 +2251,12 @@
       isScrubbing = false;
       overlay.classList.remove("is-scrubbing");
       if (timing.seekable) {
-        seekToWindowSec(timing, timing.start + scrubFraction * timing.duration, true);
+        const targetSec = timing.start + scrubFraction * timing.duration;
+        if (timing.live && timing.end - targetSec <= 12) {
+          seekPlayerToLiveHead(timing);
+        } else {
+          seekToWindowSec(timing, targetSec, true);
+        }
       }
       showControlsTemporarily();
       syncUi();
@@ -2223,6 +2491,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         clearAutoplayTimers();
+        resetLiveSyncProgressTimers();
         return;
       }
       if (!startupAutoplaySettled && !userControlledPlayback) {
@@ -2234,6 +2503,9 @@
     window.addEventListener("focus", () => {
       if (!document.hidden && !startupAutoplaySettled && !userControlledPlayback) {
         scheduleStartupAutoplayBurst();
+      }
+      if (!document.hidden && !startupLiveSyncSettled && !userOverrodeLivePosition) {
+        ensureStartupLiveEdge();
       }
     });
 
@@ -2314,6 +2586,7 @@
         const timing = getTimingInfo();
         if (timing.seekable) {
           e.preventDefault();
+          markUserLivePositionControl();
           const frac = Number(key) / 10;
           seekToWindowSec(timing, timing.start + frac * timing.duration, true);
           showControlsTemporarily();
@@ -2377,6 +2650,9 @@
           if (!document.hidden && !startupAutoplaySettled && !userControlledPlayback) {
             scheduleStartupAutoplayBurst();
           }
+          if (!document.hidden && !startupLiveSyncSettled && !userOverrodeLivePosition) {
+            ensureStartupLiveEdge();
+          }
         } else if (cmd === "userActivated") {
           if (autoplayMutedFallback) {
             tryAutoUnmuteOnParentActivation();
@@ -2404,6 +2680,15 @@
         { passive: true }
       );
     }
+    v.addEventListener(
+      "durationchange",
+      () => {
+        if (!startupLiveSyncSettled && !userOverrodeLivePosition && !document.hidden) {
+          ensureStartupLiveEdge();
+        }
+      },
+      { passive: true }
+    );
   }
 
   function attachPlayer(foundPlayer) {

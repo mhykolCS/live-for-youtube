@@ -627,7 +627,7 @@ export function localizeLikeInfo(likeCountText, likeExactText, locale = activeLo
     tooltip =
       (locale === "en" || locale === "en-IN") && rawExact
         ? rawExact
-        : t("watch.rateOnYoutube", null, locale);
+        : t("watch.like", null, locale);
   }
 
   return { label, tooltip };

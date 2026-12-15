@@ -49,7 +49,9 @@ import {
   isLikely247,
   matchesLanguageFilter,
   mergeStreamLists,
-  searchLiveStreams
+  searchLiveStreams,
+  setChannelSubscription,
+  setVideoLikeStatus
 } from "./ytApi.js";
 import {
   VALID_LOCALE_PREFS,
@@ -151,6 +153,10 @@ const state = {
   watchError: "",
   watchAboutExpanded: false,
   watchPlayerReady: false,
+  watchChatGiftAvailable: null,
+  watchLikePending: false,
+  watchSubPending: false,
+  channelSubOverrides: new Map(),
   watchGen: 0,
 
   loadingMore: false,
@@ -283,6 +289,13 @@ function applyStaticTranslations() {
   }
   for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
     node.setAttribute("aria-label", t(node.dataset.i18nAriaLabel));
+  }
+}
+
+function applyScrollbarState(enabled) {
+  const show = Boolean(enabled);
+  if (document.documentElement) {
+    document.documentElement.classList.toggle("show-scrollbar", show);
   }
 }
 
@@ -871,8 +884,7 @@ const VIEW_STATE_KEYS = [
   "topLiveMix",
   "sortBy",
   "gameSortBy",
-  "hide247",
-  "sidebarCollapsed"
+  "hide247"
 ];
 const VALID_REGION_CODES = new Set(REGION_OPTIONS.map((opt) => opt.code));
 const VALID_LANGUAGE_CODES = new Set(LANGUAGE_OPTIONS.map((opt) => opt.code));
@@ -888,8 +900,7 @@ function getDefaultViewState(prefs = state.prefs) {
     topLiveMix: VALID_TOP_LIVE_MIX.has(base.topLiveMix) ? base.topLiveMix : DEFAULT_PREFS.topLiveMix,
     sortBy: VALID_SORT_BY.has(base.sortBy) ? base.sortBy : DEFAULT_PREFS.sortBy,
     gameSortBy: VALID_GAME_SORT_BY.has(base.gameSortBy) ? base.gameSortBy : DEFAULT_PREFS.gameSortBy,
-    hide247: Boolean(base.hide247),
-    sidebarCollapsed: Boolean(base.sidebarCollapsed)
+    hide247: Boolean(base.hide247)
   };
 }
 
@@ -899,7 +910,7 @@ function isValidViewValue(key, value) {
   if (key === "topLiveMix") return VALID_TOP_LIVE_MIX.has(value);
   if (key === "sortBy") return VALID_SORT_BY.has(value);
   if (key === "gameSortBy") return VALID_GAME_SORT_BY.has(value);
-  if (key === "hide247" || key === "sidebarCollapsed") return typeof value === "boolean";
+  if (key === "hide247") return typeof value === "boolean";
   return false;
 }
 
@@ -2205,12 +2216,21 @@ async function openWatchStream(
   resetLoadingMore();
   if (!isSameVideo) {
     state.watchAboutExpanded = false;
+    state.watchChatGiftAvailable = null;
+    state.watchLikePending = false;
+    state.watchSubPending = false;
     el.mainContent.scrollTop = 0;
   }
 
   if (cached) {
     ++state.watchGen;
-    state.watchStream = cached.stream;
+    state.watchLikePending = false;
+    state.watchSubPending = false;
+    const cachedStream = { ...cached.stream };
+    if (cachedStream.channelId && state.channelSubOverrides.has(cachedStream.channelId)) {
+      cachedStream.subscribed = state.channelSubOverrides.get(cachedStream.channelId);
+    }
+    state.watchStream = cachedStream;
     state.watchSimilarStreams = cached.similarStreams || [];
     state.watchChannelAbout = cached.about || null;
     state.watchPastStreams = cached.pastStreams || [];
@@ -2270,7 +2290,22 @@ async function openWatchStream(
     const watchData = await fetchWatchPageData(id, { fallbackStream: fallback });
     if (gen !== state.watchGen || state.activeTab !== "watch" || state.watchVideoId !== id) return;
 
-    state.watchStream = watchData.stream;
+    const nextStream = { ...watchData.stream };
+    if (nextStream.channelId && typeof nextStream.subscribed === "boolean") {
+      state.channelSubOverrides.delete(nextStream.channelId);
+    }
+    if (isSameVideo && state.watchStream && state.watchStream.videoId === id) {
+      if (state.watchLikePending) {
+        nextStream.likeStatus = state.watchStream.likeStatus;
+        nextStream.likeCount = state.watchStream.likeCount;
+        nextStream.likeCountText = state.watchStream.likeCountText;
+        nextStream.likeExactText = state.watchStream.likeExactText;
+      }
+      if (state.watchSubPending) {
+        nextStream.subscribed = state.watchStream.subscribed;
+      }
+    }
+    state.watchStream = nextStream;
     state.watchSimilarStreams = watchData.similarStreams || [];
     state.watchLoading = false;
     state.watchError = "";
@@ -2369,7 +2404,7 @@ const HIGH_PRIORITY_GAME_COUNT = 8;
 const SWR_REVALIDATE_AFTER_MS = 25_000;
 
 function getViewportGridMetrics() {
-  const sidebarW = getCurrentViewState()?.sidebarCollapsed ? 64 : 264;
+  const sidebarW = state.prefs?.sidebarCollapsed ? 64 : 264;
   const mounted = document.documentElement?.dataset?.ytliveMounted === "true";
   const contentW =
     mounted && el.mainContent?.clientWidth ? el.mainContent.clientWidth : window.innerWidth - sidebarW;
@@ -2507,10 +2542,25 @@ function renderSidebarSimilar() {
   setHtml(el.sidebarSimilarList, visible.map((s) => renderSidebarChannelRow(s)).join(""));
 }
 
+function applySidebarCollapsedState(collapsed) {
+  const isCollapsed = Boolean(collapsed);
+  if (el.sidebar) {
+    el.sidebar.classList.toggle("collapsed", isCollapsed);
+  }
+  if (el.sidebarToggleBtn) {
+    el.sidebarToggleBtn.setAttribute("title", isCollapsed ? t("sidebar.expand") : t("sidebar.collapse"));
+    el.sidebarToggleBtn.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+  }
+}
+
+function toggleSidebar() {
+  const nextCollapsed = !state.prefs?.sidebarCollapsed;
+  applySidebarCollapsedState(nextCollapsed);
+  persistPrefsPatch({ sidebarCollapsed: nextCollapsed });
+}
+
 function renderSidebar() {
-  const isCollapsed = Boolean(getCurrentViewState().sidebarCollapsed);
-  el.sidebar.classList.toggle("collapsed", isCollapsed);
-  el.sidebarToggleBtn.setAttribute("title", isCollapsed ? t("sidebar.expand") : t("sidebar.collapse"));
+  applySidebarCollapsedState(Boolean(state.prefs?.sidebarCollapsed));
 
   const subsLive = state.ytSubsLiveStreams
     .filter((s) => !isStreamHidden(s))
@@ -3594,8 +3644,8 @@ function renderSettingsBrowsingTab() {
           </select>
         </div>
         <div class="settings-row">
-          <span class="settings-label">${escapeHtml(t("settings.startSidebarCollapsed"))}</span>
-          ${renderSettingsSwitch("sidebarCollapsed", Boolean(prefs.sidebarCollapsed), t("settings.startSidebarCollapsed"))}
+          <span class="settings-label">${escapeHtml(t("settings.showScrollbar"))}</span>
+          ${renderSettingsSwitch("showScrollbar", Boolean(prefs.showScrollbar), t("settings.showScrollbar"))}
         </div>
       </div>
     </div>
@@ -3944,14 +3994,10 @@ async function handleSettingsPrefChange(target) {
     syncRouteToHistory({ replace: true });
     renderMain();
     await savePromise;
-  } else if (key === "sidebarCollapsed") {
+  } else if (key === "showScrollbar") {
     const nextVal = Boolean(target.checked);
-    clearViewOverride("sidebarCollapsed");
-    const savePromise = persistPrefsPatch({ sidebarCollapsed: nextVal });
-    syncViewState();
-    syncRouteToHistory({ replace: true });
-    renderSidebar();
-    await savePromise;
+    applyScrollbarState(nextVal);
+    await persistPrefsPatch({ showScrollbar: nextVal });
   } else if (key === "showYoutubeSidebarButton") {
     await persistPrefsPatch({ showYoutubeSidebarButton: target.checked });
   } else if (key === "redirectYoutubeLive") {
@@ -4003,6 +4049,7 @@ async function handleSettingsAction(actionEl) {
     const savePromise = persistPrefsReset();
     setLocalePreference(state.prefs.locale);
     applyStaticTranslations();
+    applyScrollbarState(state.prefs.showScrollbar);
     syncViewState();
     syncRouteToHistory({ replace: true });
     syncWatchPlayerMaxQuality(state.prefs.maxQuality, Boolean(state.prefs.qualityLockEnabled));
@@ -4024,6 +4071,7 @@ async function handleSettingsAction(actionEl) {
     showToast(t("toast.defaultsRestored"));
   } else if (action === "clear-cache") {
     cacheClear();
+    state.channelSubOverrides.clear();
     await Promise.allSettled([clearPersistentSnapshots(), clearBackgroundCache()]);
     showToast(t("toast.cacheCleared"));
   } else if (action === "unhide-channel") {
@@ -4079,6 +4127,401 @@ function renderVodCard(item) {
     </article>`;
 }
 
+const WATCH_THUMB_UP_OUTLINE_SVG = `
+  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+    <path d="M6.25 9.25V16.5H3.75a.75.75 0 0 1-.75-.75v-5.75a.75.75 0 0 1 .75-.75h2.5Zm0 0 2.77-5.08a1.25 1.25 0 0 1 2.33.6v2.98h3.71a1.5 1.5 0 0 1 1.48 1.74l-.93 5.5a1.75 1.75 0 0 1-1.72 1.51H6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+
+const WATCH_THUMB_UP_FILLED_SVG = `
+  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+    <path d="M3.75 8.5A1.5 1.5 0 0 0 2.25 10v5.75a1.5 1.5 0 0 0 1.5 1.5h1.75V8.5H3.75Zm3.25.56v8.19h6.89a2.5 2.5 0 0 0 2.46-2.09l.93-5.5a2.25 2.25 0 0 0-2.22-2.66h-2.96V4.77a2 2 0 0 0-3.75-.96L7 9.06Z" fill="currentColor"/>
+  </svg>`;
+
+const WATCH_THUMB_DOWN_OUTLINE_SVG = `
+  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+    <path d="M13.75 10.75V3.5h2.5a.75.75 0 0 1 .75.75V10a.75.75 0 0 1-.75.75h-2.5Zm0 0-2.77 5.08a1.25 1.25 0 0 1-2.33-.6v-2.98H4.94a1.5 1.5 0 0 1-1.48-1.74l.93-5.5A1.75 1.75 0 0 1 6.11 3.5h7.64" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+
+const WATCH_THUMB_DOWN_FILLED_SVG = `
+  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+    <path d="M16.25 11.5a1.5 1.5 0 0 0 1.5-1.5V4.25a1.5 1.5 0 0 0-1.5-1.5H14.5v8.75h1.75ZM13 10.94V2.75H6.11a2.5 2.5 0 0 0-2.46 2.09l-.93 5.5a2.25 2.25 0 0 0 2.22 2.66h2.96v2.23a2 2 0 0 0 3.75.96L13 10.94Z" fill="currentColor"/>
+  </svg>`;
+
+const WATCH_SUB_CHECK_SVG = `
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+    <path d="M3.25 8.5 6.4 11.65 12.75 4.75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+
+const WATCH_GIFT_SVG = `
+  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+    <rect x="3" y="8" width="14" height="3" rx="0.75" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M4.5 11v5.25A1.25 1.25 0 0 0 5.75 17.5h8.5a1.25 1.25 0 0 0 1.25-1.25V11M10 8v9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M10 8H7.25a2 2 0 1 1 0-4C9.2 4 10 8 10 8Zm0 0h2.75a2 2 0 1 0 0-4C10.8 4 10 8 10 8Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+
+function isChannelInSubsLive(channelId) {
+  if (!channelId || !Array.isArray(state.ytSubsLiveStreams)) return false;
+  return state.ytSubsLiveStreams.some((item) => item?.channelId === channelId);
+}
+
+function resolveWatchSubscribedState(s) {
+  if (!s) return false;
+  if (s.channelId && state.channelSubOverrides.has(s.channelId)) {
+    return Boolean(state.channelSubOverrides.get(s.channelId));
+  }
+  if (typeof s.subscribed === "boolean") return s.subscribed;
+  return isChannelInSubsLive(s.channelId);
+}
+
+function syncWatchCacheEntry(videoId) {
+  if (!videoId || !state.watchStream || state.watchStream.videoId !== videoId) return;
+  cacheSet(`watch_${videoId}`, {
+    stream: state.watchStream,
+    similarStreams: state.watchSimilarStreams,
+    about: state.watchChannelAbout,
+    pastStreams: state.watchPastStreams,
+    videos: state.watchChannelVideos
+  });
+}
+
+function renderWatchInfoBar({ restoreFocusAction = "" } = {}) {
+  if (state.activeTab !== "watch" || !state.watchStream) return;
+  const infoSlot = el.mainContent?.querySelector("#watchInfoSlot");
+  if (!infoSlot) return;
+  setHtml(infoSlot, renderWatchInfoHtml(state.watchStream));
+  if (restoreFocusAction) {
+    const target = infoSlot.querySelector(`[data-action="${restoreFocusAction}"]`);
+    if (target instanceof HTMLElement && !target.hasAttribute("disabled")) {
+      target.focus({ preventScroll: true });
+    }
+  }
+}
+
+function formatYoutubeCompactLikes(count) {
+  if (count == null || !Number.isFinite(count) || count <= 0) return "";
+  if (count >= 1_000_000_000) {
+    const scaled = Math.floor(count / 100_000_000) / 10;
+    return `${scaled >= 10 ? Math.floor(scaled) : String(scaled).replace(/\.0$/, "")}B`;
+  }
+  if (count >= 10_000_000) {
+    return `${Math.floor(count / 1_000_000)}M`;
+  }
+  if (count >= 1_000_000) {
+    const scaled = Math.floor(count / 100_000) / 10;
+    return `${String(scaled).replace(/\.0$/, "")}M`;
+  }
+  if (count >= 10_000) {
+    return `${Math.floor(count / 1_000)}K`;
+  }
+  if (count >= 1_000) {
+    const scaled = Math.floor(count / 100) / 10;
+    return `${String(scaled).replace(/\.0$/, "")}K`;
+  }
+  return String(Math.floor(count));
+}
+
+function computeUpdatedLikeDisplay(stream, prevStatus, nextStatus, serverVariants = null) {
+  const variants = serverVariants || stream.likeCountVariants || null;
+  let nextCount = null;
+
+  if (variants?.likedNumber != null) {
+    nextCount =
+      nextStatus === "LIKE" ? variants.likedNumber : Math.max(0, variants.likedNumber - 1);
+  } else if (typeof stream.likeCount === "number" && Number.isFinite(stream.likeCount)) {
+    const delta = (nextStatus === "LIKE" ? 1 : 0) - (prevStatus === "LIKE" ? 1 : 0);
+    nextCount = Math.max(0, stream.likeCount + delta);
+  }
+
+  let nextCountText = stream.likeCountText || "";
+  if (variants?.[nextStatus]?.compact) {
+    nextCountText = variants[nextStatus].compact;
+  } else if (nextCount != null) {
+    if (nextCount === 0) {
+      nextCountText = "";
+    } else if (nextCount < 1000) {
+      nextCountText = String(nextCount);
+    } else {
+      const prevCompact =
+        typeof stream.likeCount === "number" ? formatYoutubeCompactLikes(stream.likeCount) : "";
+      const nextCompact = formatYoutubeCompactLikes(nextCount);
+      if (!nextCountText || /^\d[\d,]*$/.test(nextCountText) || prevCompact !== nextCompact) {
+        nextCountText = nextCompact;
+      }
+    }
+  }
+
+  let nextExactText = stream.likeExactText || "";
+  if (nextCount != null) {
+    nextExactText =
+      nextCount === 0
+        ? ""
+        : nextCount === 1
+          ? "1 like"
+          : `${nextCount.toLocaleString("en-US")} likes`;
+  } else if (variants?.[nextStatus]?.expanded) {
+    nextExactText = variants[nextStatus].expanded;
+  }
+
+  return {
+    likeCount: nextCount,
+    likeCountText: nextCountText,
+    likeExactText: nextExactText
+  };
+}
+
+function syncSubscriptionChangeToSidebar(stream, subscribed) {
+  const channelId = String(stream?.channelId || "").trim();
+  if (!channelId) return;
+
+  state.channelSubOverrides.set(channelId, Boolean(subscribed));
+  state.ytSubsLoggedIn = true;
+
+  if (subscribed) {
+    if (
+      stream.isLive !== false &&
+      stream.videoId &&
+      !state.ytSubsLiveStreams.some((item) => item?.videoId === stream.videoId)
+    ) {
+      const subEntry = {
+        ...stream,
+        source: "yt_subs"
+      };
+      state.ytSubsLiveStreams = [subEntry, ...state.ytSubsLiveStreams];
+    }
+  } else {
+    state.ytSubsLiveStreams = state.ytSubsLiveStreams.filter(
+      (item) => item?.channelId !== channelId
+    );
+  }
+
+  cacheSet("yt_subs_live", {
+    ytSubsLoggedIn: state.ytSubsLoggedIn,
+    ytSubsLiveStreams: state.ytSubsLiveStreams
+  });
+  saveSubsSnapshot({
+    loggedIn: state.ytSubsLoggedIn,
+    liveStreams: state.ytSubsLiveStreams
+  });
+  renderSidebar();
+  renderSubscribedViewIfActive({ preserveOpenMenu: true });
+}
+
+async function handleWatchLikeAction(targetAction) {
+  const s = state.watchStream;
+  if (
+    !s ||
+    !s.videoId ||
+    s.isLoadingPlaceholder ||
+    s.ratingsDisabled ||
+    state.watchLikePending ||
+    (state.watchLoading && !s.watchMetaLoaded)
+  ) {
+    return;
+  }
+
+  const prevStatus = s.likeStatus || "INDIFFERENT";
+  const nextStatus = prevStatus === targetAction ? "INDIFFERENT" : targetAction;
+  const params =
+    nextStatus === "LIKE"
+      ? s.likeParams || ""
+      : nextStatus === "DISLIKE"
+        ? s.dislikeParams || ""
+        : prevStatus === "DISLIKE"
+          ? s.removeDislikeParams || s.removeLikeParams || ""
+          : s.removeLikeParams || s.removeDislikeParams || "";
+
+  const focusAction = document.activeElement?.matches?.(":focus-visible")
+    ? document.activeElement.dataset?.action || ""
+    : "";
+  const vid = s.videoId;
+  const gen = state.watchGen;
+  const snapshot = {
+    likeStatus: prevStatus,
+    likeCount: s.likeCount,
+    likeCountText: s.likeCountText,
+    likeExactText: s.likeExactText,
+    likeCountVariants: s.likeCountVariants
+  };
+
+  const optimistic = computeUpdatedLikeDisplay(s, prevStatus, nextStatus);
+  s.likeStatus = nextStatus;
+  s.likeCount = optimistic.likeCount;
+  s.likeCountText = optimistic.likeCountText;
+  s.likeExactText = optimistic.likeExactText;
+  state.watchLikePending = true;
+  renderWatchInfoBar({ restoreFocusAction: focusAction });
+
+  try {
+    const res = await setVideoLikeStatus(vid, nextStatus, { params });
+    if (gen !== state.watchGen || !state.watchStream || state.watchStream.videoId !== vid) return;
+    const finalStatus = res?.likeStatus || nextStatus;
+    const finalVariants = res?.likeCountVariants || state.watchStream.likeCountVariants || null;
+    if (finalVariants) state.watchStream.likeCountVariants = finalVariants;
+    if (finalStatus !== nextStatus || res?.likeCountVariants) {
+      const reconciled = computeUpdatedLikeDisplay(
+        { ...state.watchStream, ...snapshot },
+        prevStatus,
+        finalStatus,
+        finalVariants
+      );
+      state.watchStream.likeStatus = finalStatus;
+      state.watchStream.likeCount = reconciled.likeCount;
+      state.watchStream.likeCountText = reconciled.likeCountText;
+      state.watchStream.likeExactText = reconciled.likeExactText;
+    }
+    syncWatchCacheEntry(vid);
+  } catch (err) {
+    console.warn("[Live for YouTube] Like update failed:", err);
+    if (gen === state.watchGen && state.watchStream && state.watchStream.videoId === vid) {
+      Object.assign(state.watchStream, snapshot);
+      if (err?.code === "AUTH_REQUIRED") {
+        const ytWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}#ytlive_stay=1`;
+        showToast(t("toast.signInYoutube"), {
+          actionLabel: t("common.openYoutube"),
+          onAction: () => window.open(ytWatchUrl, "_blank", "noopener,noreferrer"),
+          duration: 4200
+        });
+      } else {
+        showToast(t("toast.ratingFailed"));
+      }
+    }
+  } finally {
+    if (gen === state.watchGen) {
+      state.watchLikePending = false;
+      if (state.activeTab === "watch" && state.watchVideoId === vid) {
+        renderWatchInfoBar({ restoreFocusAction: focusAction });
+      }
+    }
+  }
+}
+
+async function handleWatchSubscribeToggle({ forceSubscribe = null } = {}) {
+  const s = state.watchStream;
+  if (
+    !s ||
+    !s.channelId ||
+    s.canSubscribe === false ||
+    s.isLoadingPlaceholder ||
+    state.watchSubPending ||
+    (state.watchLoading && !s.watchMetaLoaded)
+  ) {
+    return;
+  }
+
+  const prevSubscribed = resolveWatchSubscribedState(s);
+  const nextSubscribed = typeof forceSubscribe === "boolean" ? forceSubscribe : !prevSubscribed;
+  if (nextSubscribed === prevSubscribed) return;
+
+  const focusAction = document.activeElement?.matches?.(":focus-visible")
+    ? document.activeElement.dataset?.action || ""
+    : "";
+  const vid = s.videoId;
+  const channelId = s.channelId;
+  const channelLabel = localizeStreamFallbackChannel(s.channelName);
+  const gen = state.watchGen;
+  const streamCopy = { ...s };
+  const params = nextSubscribed ? s.subscribeParams || "" : s.unsubscribeParams || "";
+  const channelIds = nextSubscribed ? s.subscribeChannelIds : s.unsubscribeChannelIds;
+
+  s.subscribed = nextSubscribed;
+  state.watchSubPending = true;
+  renderWatchInfoBar({ restoreFocusAction: focusAction });
+
+  try {
+    const res = await setChannelSubscription(channelId, nextSubscribed, {
+      params,
+      channelIds,
+      videoId: vid
+    });
+    const confirmed = typeof res?.subscribed === "boolean" ? res.subscribed : nextSubscribed;
+    if (state.watchStream && state.watchStream.channelId === channelId) {
+      state.watchStream.subscribed = confirmed;
+      syncWatchCacheEntry(state.watchStream.videoId);
+    }
+    syncSubscriptionChangeToSidebar(streamCopy, confirmed);
+
+    if (confirmed) {
+      showToast(t("toast.subscribed", { channel: channelLabel }));
+    } else {
+      showToast(t("toast.unsubscribed", { channel: channelLabel }), {
+        actionLabel: t("common.undo"),
+        onAction: async () => {
+          if (state.watchStream && state.watchStream.channelId === channelId) {
+            await handleWatchSubscribeToggle({ forceSubscribe: true });
+            return;
+          }
+          try {
+            await setChannelSubscription(channelId, true, {
+              params: streamCopy.subscribeParams || "",
+              channelIds: streamCopy.subscribeChannelIds,
+              videoId: vid
+            });
+            syncSubscriptionChangeToSidebar(streamCopy, true);
+            showToast(t("toast.subscribed", { channel: channelLabel }));
+          } catch {
+            showToast(t("toast.subscribeFailed"));
+          }
+        },
+        duration: 4200
+      });
+    }
+  } catch (err) {
+    console.warn("[Live for YouTube] Subscription update failed:", err);
+    if (gen === state.watchGen && state.watchStream && state.watchStream.videoId === vid) {
+      state.watchStream.subscribed = prevSubscribed;
+      if (err?.code === "AUTH_REQUIRED") {
+        const ytWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}#ytlive_stay=1`;
+        showToast(t("toast.signInYoutube"), {
+          actionLabel: t("common.openYoutube"),
+          onAction: () => window.open(ytWatchUrl, "_blank", "noopener,noreferrer"),
+          duration: 4200
+        });
+      } else {
+        showToast(t("toast.subscribeFailed"));
+      }
+    }
+  } finally {
+    if (gen === state.watchGen) {
+      state.watchSubPending = false;
+      if (state.activeTab === "watch" && state.watchVideoId === vid) {
+        renderWatchInfoBar({ restoreFocusAction: focusAction });
+      }
+    }
+  }
+}
+
+function syncWatchChatGiftButton() {
+  const layout = el.mainContent?.querySelector(".watch-layout");
+  if (!layout) return;
+  const chatGiftBtn = layout.querySelector('.watch-chat-head [data-action="open-watch-gift"]');
+  if (!chatGiftBtn) return;
+  const s = state.watchStream;
+  const canEmbedChat = globalThis.location?.hostname === "live.youtube.com";
+  const chatUnavailable = !state.watchLoading && s?.hasLiveChat === false;
+  const shouldHide = chatUnavailable || !canEmbedChat || state.watchChatGiftAvailable !== true;
+  chatGiftBtn.classList.toggle("hidden", shouldHide);
+  chatGiftBtn.setAttribute("title", t("watch.sendGift"));
+  chatGiftBtn.setAttribute("aria-label", t("watch.sendGift"));
+  const giftLabelEl = chatGiftBtn.querySelector(".watch-chat-gift-label");
+  if (giftLabelEl) giftLabelEl.textContent = t("watch.gift");
+}
+
+function triggerWatchChatGift() {
+  const chatIframe = el.mainContent?.querySelector(".watch-chat-iframe");
+  if (!chatIframe?.contentWindow) {
+    showToast(t("toast.giftUnavailable"));
+    return;
+  }
+  try {
+    chatIframe.contentWindow.postMessage(
+      { type: "YTLIVE_CHAT_OPEN_GIFT" },
+      "https://www.youtube.com"
+    );
+  } catch {
+    showToast(t("toast.giftUnavailable"));
+  }
+}
+
 function renderWatchInfoHtml(s) {
   const uptime = formatUptime(s.startTimestamp);
   const viewerCount = s.viewers != null ? formatExactNumber(s.viewers) : t("common.live");
@@ -4094,7 +4537,10 @@ function renderWatchInfoHtml(s) {
          <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm2.82 5.03-3.35 3.6a.65.65 0 0 1-.94.02L5.18 8.8a.65.65 0 1 1 .92-.92l.88.88 2.89-3.1a.65.65 0 0 1 .95.87Z"/>
        </svg>`
     : "";
-  const { label: likeLabel, tooltip: likeTooltip } = localizeLikeInfo(s.likeCountText, s.likeExactText);
+  const { label: likeLabel, tooltip: rawLikeTooltip } = localizeLikeInfo(
+    s.likeCountText,
+    s.likeExactText
+  );
   const displayTitle = s.isLoadingPlaceholder
     ? state.watchError && !state.watchLoading
       ? renderStateErrorText(state.watchError)
@@ -4105,6 +4551,35 @@ function renderWatchInfoHtml(s) {
   const safeChannelUrl = safeExternalUrl(s.channelUrl) || ytWatchUrl;
   const showViewerPill = state.watchLoading || s.isLive !== false || s.viewers != null;
   const showWatchRetry = Boolean(state.watchError && !state.watchLoading && s.isLoadingPlaceholder);
+  const waitingWatchMeta = Boolean(state.watchLoading && !s.watchMetaLoaded);
+
+  const isLiked = s.likeStatus === "LIKE";
+  const isDisliked = s.likeStatus === "DISLIKE";
+  const ratingsDisabled = Boolean(s.ratingsDisabled);
+  const likeDisabled = ratingsDisabled || state.watchLikePending || waitingWatchMeta;
+  const likeTooltip =
+    s.likeCount != null && s.likeCount > 0
+      ? rawLikeTooltip || t("watch.like")
+      : isLiked
+        ? t("watch.unlike")
+        : t("watch.like");
+  const likeAriaLabel = isLiked ? t("watch.unlike") : t("watch.like");
+  const dislikeAriaLabel = isDisliked ? t("watch.removeDislike") : t("watch.dislike");
+
+  const showSubscribeBtn = Boolean(
+    !showWatchRetry && !s.isLoadingPlaceholder && s.channelId && s.canSubscribe !== false
+  );
+  const isSubscribed = resolveWatchSubscribedState(s);
+  const subscribeDisabled = state.watchSubPending || waitingWatchMeta;
+  const subscribeAriaLabel = isSubscribed
+    ? displayChannel
+      ? t("watch.unsubscribeFrom", { channel: displayChannel })
+      : t("watch.subscribed")
+    : displayChannel
+      ? t("watch.subscribeTo", { channel: displayChannel })
+      : t("watch.subscribe");
+
+  const showLikeSplit = !showWatchRetry && !s.isLoadingPlaceholder;
 
   return `
     <div class="watch-info-left">
@@ -4141,20 +4616,52 @@ function renderWatchInfoHtml(s) {
              </span>`
           : ""
       }
-      <a class="watch-like-split" href="${escapeHtml(ytWatchUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(likeTooltip)}">
-        <span class="watch-like-part">
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
-            <path d="M6.25 9.25V16.5H3.75a.75.75 0 0 1-.75-.75v-5.75a.75.75 0 0 1 .75-.75h2.5Zm0 0 2.77-5.08a1.25 1.25 0 0 1 2.33.6v2.98h3.71a1.5 1.5 0 0 1 1.48 1.74l-.93 5.5a1.75 1.75 0 0 1-1.72 1.51H6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span>${escapeHtml(likeLabel)}</span>
-        </span>
-        <span class="watch-like-div"></span>
-        <span class="watch-like-part" aria-label="${escapeHtml(t("watch.dislikeOnYoutube"))}">
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
-            <path d="M13.75 10.75V3.5h2.5a.75.75 0 0 1 .75.75V10a.75.75 0 0 1-.75.75h-2.5Zm0 0-2.77 5.08a1.25 1.25 0 0 1-2.33-.6v-2.98H4.94a1.5 1.5 0 0 1-1.48-1.74l.93-5.5A1.75 1.75 0 0 1 6.11 3.5h7.64" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </span>
-      </a>
+      ${
+        showSubscribeBtn
+          ? `<button
+               type="button"
+               class="watch-subscribe-btn${isSubscribed ? " is-subscribed" : ""}${state.watchSubPending ? " is-pending" : ""}"
+               data-action="toggle-watch-subscribe"
+               aria-pressed="${isSubscribed ? "true" : "false"}"
+               aria-label="${escapeHtml(subscribeAriaLabel)}"
+               title="${escapeHtml(subscribeAriaLabel)}"
+               ${subscribeDisabled ? "disabled" : ""}
+             >
+               ${isSubscribed ? WATCH_SUB_CHECK_SVG : ""}
+               <span>${escapeHtml(isSubscribed ? t("watch.subscribed") : t("watch.subscribe"))}</span>
+             </button>`
+          : ""
+      }
+      ${
+        showLikeSplit
+          ? `<div class="watch-like-split${ratingsDisabled ? " is-disabled" : ""}${state.watchLikePending ? " is-pending" : ""}" role="group" aria-label="${escapeHtml(t("watch.ratingGroup"))}">
+               <button
+                 type="button"
+                 class="watch-like-btn watch-like-part${isLiked ? " is-active" : ""}"
+                 data-action="toggle-watch-like"
+                 aria-pressed="${isLiked ? "true" : "false"}"
+                 aria-label="${escapeHtml(likeAriaLabel)}"
+                 title="${escapeHtml(likeTooltip)}"
+                 ${likeDisabled ? "disabled" : ""}
+               >
+                 ${isLiked ? WATCH_THUMB_UP_FILLED_SVG : WATCH_THUMB_UP_OUTLINE_SVG}
+                 <span>${escapeHtml(likeLabel)}</span>
+               </button>
+               <span class="watch-like-div" aria-hidden="true"></span>
+               <button
+                 type="button"
+                 class="watch-dislike-btn watch-like-part${isDisliked ? " is-active" : ""}"
+                 data-action="toggle-watch-dislike"
+                 aria-pressed="${isDisliked ? "true" : "false"}"
+                 aria-label="${escapeHtml(dislikeAriaLabel)}"
+                 title="${escapeHtml(dislikeAriaLabel)}"
+                 ${likeDisabled ? "disabled" : ""}
+               >
+                 ${isDisliked ? WATCH_THUMB_DOWN_FILLED_SVG : WATCH_THUMB_DOWN_OUTLINE_SVG}
+               </button>
+             </div>`
+          : ""
+      }
     </div>`;
 }
 
@@ -4359,6 +4866,7 @@ function renderWatchView() {
 
   if (!isMountedSameVideo) {
     state.watchPlayerReady = false;
+    state.watchChatGiftAvailable = null;
     const initialPlayerHtml = embedDisabled ? buildEmbedFallbackHtml() : buildPlayerIframeHtml();
     const initialChatHtml = chatUnavailable
       ? buildChatUnavailableHtml()
@@ -4379,17 +4887,29 @@ function renderWatchView() {
           <div class="watch-chat-card">
             <div class="watch-chat-head">
               <span class="watch-chat-title">${escapeHtml(t("watch.liveChat"))}</span>
-              <button
-                type="button"
-                class="icon-btn icon-btn-xs"
-                data-action="toggle-watch-chat"
-                title="${escapeHtml(t("watch.hideChat"))}"
-                aria-label="${escapeHtml(t("watch.hideChat"))}"
-              >
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
-                  <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                </svg>
-              </button>
+              <div class="watch-chat-head-actions">
+                <button
+                  type="button"
+                  class="watch-chat-gift-btn hidden"
+                  data-action="open-watch-gift"
+                  title="${escapeHtml(t("watch.sendGift"))}"
+                  aria-label="${escapeHtml(t("watch.sendGift"))}"
+                >
+                  ${WATCH_GIFT_SVG}
+                  <span class="watch-chat-gift-label">${escapeHtml(t("watch.gift"))}</span>
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn-xs"
+                  data-action="toggle-watch-chat"
+                  title="${escapeHtml(t("watch.hideChat"))}"
+                  aria-label="${escapeHtml(t("watch.hideChat"))}"
+                >
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              </div>
             </div>
             <div id="watchChatBody" class="watch-chat-body">${initialChatHtml}</div>
           </div>
@@ -4407,6 +4927,7 @@ function renderWatchView() {
     chatCol.setAttribute("aria-label", t("watch.liveChatLabel"));
     const chatTitleEl = chatCol.querySelector(".watch-chat-title");
     if (chatTitleEl) chatTitleEl.textContent = t("watch.liveChat");
+    syncWatchChatGiftButton();
     const chatCloseBtn = chatCol.querySelector('.watch-chat-head [data-action="toggle-watch-chat"]');
     if (chatCloseBtn) {
       chatCloseBtn.setAttribute("title", t("watch.hideChat"));
@@ -4634,6 +5155,9 @@ function renderMain({ reconcile = false } = {}) {
 async function switchTab(tab, { updateHistory = true, replace = false } = {}) {
   if (state.activeTab === "watch" && tab !== "watch") {
     ++state.watchGen;
+    state.watchChatGiftAvailable = null;
+    state.watchLikePending = false;
+    state.watchSubPending = false;
   }
   state.activeTab = tab;
   state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
@@ -4826,6 +5350,7 @@ async function handleGlobalRefresh() {
   state.autoRefreshing = true;
   el.refreshIcon.classList.add("spin");
   cacheClear();
+  state.channelSubOverrides.clear();
   await Promise.allSettled([clearPersistentSnapshots(), clearBackgroundCache()]);
   try {
     const tasks = [loadSubscriptionsData({ force: true })];
@@ -4869,6 +5394,7 @@ async function refreshStaleTab() {
   state.lastRefreshedAt = Date.now();
   el.refreshIcon.classList.add("spin");
   cacheClear();
+  state.channelSubOverrides.clear();
   await clearBackgroundCache();
   try {
     await Promise.allSettled([
@@ -4903,12 +5429,8 @@ function wireEvents() {
 
   let lastPopstateHref = "";
   const handleHistoryNavigation = () => {
-    const prevSidebarCollapsed = Boolean(getCurrentViewState().sidebarCollapsed);
     state.viewOverrides = extractViewOverridesFromHistoryState(history.state, state.prefs);
     syncViewState();
-    if (prevSidebarCollapsed !== Boolean(state.view.sidebarCollapsed)) {
-      renderSidebar();
-    }
     applyRoute(parseRouteFromLocation(), { updateHistory: false });
   };
 
@@ -5065,9 +5587,7 @@ function wireEvents() {
   });
 
   el.sidebarToggleBtn.addEventListener("click", () => {
-    setViewOverride("sidebarCollapsed", !getCurrentViewState().sidebarCollapsed);
-    syncRouteToHistory({ replace: true });
-    renderSidebar();
+    toggleSidebar();
   });
 
   // Keyboard shortcuts: Escape for drawer/card menu, Arrows for card menu, / for search
@@ -5164,6 +5684,16 @@ function wireEvents() {
 
   window.addEventListener("message", async (e) => {
     if (e.origin !== "https://www.youtube.com" || !e.data || typeof e.data !== "object") return;
+    const chatIframe = el.mainContent?.querySelector(".watch-chat-iframe");
+    if (chatIframe && e.source === chatIframe.contentWindow) {
+      if (e.data.type === "YTLIVE_CHAT_GIFT_STATE") {
+        state.watchChatGiftAvailable = Boolean(e.data.available);
+        syncWatchChatGiftButton();
+      } else if (e.data.type === "YTLIVE_CHAT_GIFT_RESULT" && !e.data.ok) {
+        showToast(t("toast.giftUnavailable"));
+      }
+      return;
+    }
     const iframe = el.mainContent?.querySelector(".watch-player-iframe");
     if (!iframe || e.source !== iframe.contentWindow) return;
 
@@ -5233,6 +5763,8 @@ function wireEvents() {
           const prevMaxQ = prevPrefs.maxQuality;
           const prevQualityLocked = Boolean(prevPrefs.qualityLockEnabled);
           const localeChanged = prevPrefs.locale !== nextPrefs.locale;
+          const showScrollbarChanged =
+            Boolean(prevPrefs.showScrollbar) !== Boolean(nextPrefs.showScrollbar);
           const changedKeys = Object.keys(nextPrefs).filter(
             (key) => JSON.stringify(nextPrefs[key]) !== JSON.stringify(prevPrefs[key])
           );
@@ -5242,6 +5774,9 @@ function wireEvents() {
             applyStaticTranslations();
             updateDocumentTitle();
             syncWatchPlayerLocale(getLocale());
+          }
+          if (showScrollbarChanged) {
+            applyScrollbarState(nextPrefs.showScrollbar);
           }
           const pruned = pruneRedundantViewOverrides();
           syncViewState();
@@ -5255,6 +5790,10 @@ function wireEvents() {
             if (state.activeTab === "watch") {
               applyWatchChatState(nextPrefs.watchChatCollapsed);
             }
+          } else if (changedKeys.length === 1 && changedKeys[0] === "sidebarCollapsed") {
+            applySidebarCollapsedState(nextPrefs.sidebarCollapsed);
+          } else if (changedKeys.length === 1 && changedKeys[0] === "showScrollbar") {
+            if (state.settingsOpen) renderSettingsDrawer();
           } else {
             if (
               state.activeTab === "watch" &&
@@ -5264,9 +5803,12 @@ function wireEvents() {
             }
             const nextView = getCurrentViewState();
             const nextScope = getFetchScopeKey(nextView.region, nextView.language);
-            const sidebarChanged = localeChanged || prevView.sidebarCollapsed !== nextView.sidebarCollapsed;
-            if (sidebarChanged) {
+            const sidebarCollapsedChanged =
+              Boolean(prevPrefs.sidebarCollapsed) !== Boolean(nextPrefs.sidebarCollapsed);
+            if (localeChanged) {
               renderSidebar();
+            } else if (sidebarCollapsedChanged) {
+              applySidebarCollapsedState(nextPrefs.sidebarCollapsed);
             }
             if (prevScope !== nextScope) {
               reloadActiveDiscoveryView();
@@ -5347,6 +5889,22 @@ function wireEvents() {
     }
     if (action === "toggle-watch-chat") {
       toggleWatchChat();
+      return;
+    }
+    if (action === "toggle-watch-like") {
+      await handleWatchLikeAction("LIKE");
+      return;
+    }
+    if (action === "toggle-watch-dislike") {
+      await handleWatchLikeAction("DISLIKE");
+      return;
+    }
+    if (action === "toggle-watch-subscribe") {
+      await handleWatchSubscribeToggle();
+      return;
+    }
+    if (action === "open-watch-gift") {
+      triggerWatchChatGift();
       return;
     }
     if (action === "toggle-watch-about") {
@@ -5506,6 +6064,7 @@ export async function bootApp({ initialStorage = null, storagePromise = null } =
   state.prefs = initial.prefs;
   setLocalePreference(initial.prefs.locale);
   applyStaticTranslations();
+  applyScrollbarState(initial.prefs.showScrollbar);
 
   const navType = getNavigationType();
   const isReload = navType === "reload";

@@ -514,12 +514,62 @@ select {
   border-radius: 999px;
 }
 
-.main-content::-webkit-scrollbar,
-.watch-center::-webkit-scrollbar,
-.watch-layout::-webkit-scrollbar {
+:root:not(.show-scrollbar) .main-content,
+:root:not(.show-scrollbar) .watch-center,
+:root:not(.show-scrollbar) .watch-layout {
+  scrollbar-width: none;
+}
+
+:root:not(.show-scrollbar) .main-content::-webkit-scrollbar,
+:root:not(.show-scrollbar) .watch-center::-webkit-scrollbar,
+:root:not(.show-scrollbar) .watch-layout::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
+}
+
+:root.show-scrollbar .main-content,
+:root.show-scrollbar .watch-center,
+:root.show-scrollbar .watch-layout {
+  scrollbar-width: auto;
+}
+
+:root.show-scrollbar .main-content::-webkit-scrollbar,
+:root.show-scrollbar .watch-center::-webkit-scrollbar,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+:root.show-scrollbar .main-content::-webkit-scrollbar-track,
+:root.show-scrollbar .watch-center::-webkit-scrollbar-track,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar-track,
+:root.show-scrollbar .main-content::-webkit-scrollbar-corner,
+:root.show-scrollbar .watch-center::-webkit-scrollbar-corner,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:root.show-scrollbar .main-content::-webkit-scrollbar-thumb,
+:root.show-scrollbar .watch-center::-webkit-scrollbar-thumb,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.18);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+  min-height: 40px;
+}
+
+:root.show-scrollbar .main-content::-webkit-scrollbar-thumb:hover,
+:root.show-scrollbar .watch-center::-webkit-scrollbar-thumb:hover,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+:root.show-scrollbar .main-content::-webkit-scrollbar-thumb:active,
+:root.show-scrollbar .watch-center::-webkit-scrollbar-thumb:active,
+:root.show-scrollbar .watch-layout::-webkit-scrollbar-thumb:active {
+  background-color: rgba(255, 255, 255, 0.42);
 }
 
 .sidebar-section {
@@ -738,7 +788,6 @@ select {
 .main-content {
   flex: 1;
   overflow-y: auto;
-  scrollbar-width: none;
   padding: 24px 28px 48px;
   min-width: 0;
 }
@@ -2056,7 +2105,6 @@ select {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  scrollbar-width: none;
   padding: 14px 18px 48px;
   margin-right: var(--watch-chat-w);
   transition: margin-right 0.28s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2248,6 +2296,54 @@ select {
   flex-shrink: 0;
 }
 
+.watch-subscribe-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #f1f1f1;
+  border: 1px solid #f1f1f1;
+  color: #0e0e10;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.watch-subscribe-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.watch-subscribe-btn.is-subscribed {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.watch-subscribe-btn.is-subscribed:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+  color: #ffffff;
+}
+
+.watch-subscribe-btn:focus-visible,
+.watch-chat-gift-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 2px;
+}
+
+.watch-subscribe-btn:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
 .watch-like-split {
   display: inline-flex;
   align-items: center;
@@ -2257,31 +2353,67 @@ select {
   border-radius: 999px;
   overflow: hidden;
   flex-shrink: 0;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition: border-color 0.14s ease, opacity 0.14s ease;
 }
 
-.watch-like-split:hover {
+.watch-like-split:hover:not(.is-disabled) {
   border-color: var(--border-strong);
-  background: var(--bg-surface-hover);
+}
+
+.watch-like-split.is-disabled {
+  opacity: 0.55;
+}
+
+.watch-like-split.is-pending {
+  opacity: 0.82;
 }
 
 .watch-like-part {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 0 11px;
+  padding: 0 12px;
   height: 100%;
+  background: transparent;
+  border: none;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.watch-like-part:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  color: #ffffff;
+}
+
+.watch-like-part.is-active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.watch-like-part.is-active:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.watch-like-part:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: -2px;
+}
+
+.watch-like-part:disabled {
+  cursor: default;
 }
 
 .watch-like-div {
   width: 1px;
   height: 16px;
   background: var(--border-strong);
+  flex-shrink: 0;
 }
 
 .watch-below {
@@ -2541,6 +2673,38 @@ select {
   white-space: nowrap;
 }
 
+.watch-chat-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.watch-chat-gift-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.watch-chat-gift-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+  color: #ffffff;
+}
+
 .watch-chat-body {
   flex: 1;
   min-height: 0;
@@ -2580,7 +2744,6 @@ select {
     flex-direction: column;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-width: none;
   }
   .watch-center {
     overflow-y: visible;

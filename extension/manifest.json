@@ -71,6 +71,13 @@
       "all_frames": true,
       "world": "MAIN",
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/live_chat*"],
+      "js": ["content/liveChatBridge.js"],
+      "all_frames": true,
+      "world": "MAIN",
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [

@@ -817,7 +817,9 @@ async function callBackgroundApi(method, args = [], options = {}) {
     mergeSessionState(resp.session);
   }
   if (!resp?.ok) {
-    throw new Error(resp?.error || `Background API ${method} failed`);
+    const err = new Error(resp?.error || `Background API ${method} failed`);
+    if (resp?.code) err.code = resp.code;
+    throw err;
   }
   return resp.result;
 }
@@ -1186,28 +1188,45 @@ export async function ensureSession({ needHtmlAuthMeta = false } = {}) {
   return getSessionState();
 }
 
+async function sha1Hex(input) {
+  const data = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-1", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 async function computeSapisidHash() {
   if (customSapisidProvider) {
     return customSapisidProvider();
   }
   if (!globalThis.chrome?.cookies?.get) return null;
-  const cookieNames = ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"];
+  const cookieNames = ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"];
   const cookies = await Promise.all(
     cookieNames.map((name) =>
       chrome.cookies.get({ url: YT_BASE, name }).catch(() => null)
     )
   );
-  const sapisid = cookies.find((c) => c?.value)?.value || null;
-  if (!sapisid) return null;
+  const sapisid = cookies[0]?.value || cookies[2]?.value || "";
+  const sapisid1p = cookies[1]?.value || "";
+  const sapisid3p = cookies[2]?.value || "";
+  if (!sapisid && !sapisid1p && !sapisid3p) return null;
 
   const ts = Math.floor(Date.now() / 1000);
-  const input = `${ts} ${sapisid} ${YT_BASE}`;
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest("SHA-1", data);
-  const hex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `SAPISIDHASH ${ts}_${hex}`;
+  const parts = [];
+  if (sapisid) {
+    const hex = await sha1Hex(`${ts} ${sapisid} ${YT_BASE}`);
+    parts.push(`SAPISIDHASH ${ts}_${hex}`);
+  }
+  if (sapisid1p) {
+    const hex = await sha1Hex(`${ts} ${sapisid1p} ${YT_BASE}`);
+    parts.push(`SAPISID1PHASH ${ts}_${hex}`);
+  }
+  if (sapisid3p) {
+    const hex = await sha1Hex(`${ts} ${sapisid3p} ${YT_BASE}`);
+    parts.push(`SAPISID3PHASH ${ts}_${hex}`);
+  }
+  return parts.length > 0 ? parts.join(" ") : null;
 }
 
 async function postInnerTube(endpoint, body, { authenticated = false, gl = null, visitorData = undefined } = {}) {
@@ -1242,6 +1261,7 @@ async function postInnerTube(endpoint, body, { authenticated = false, gl = null,
       const auth = await computeSapisidHash();
       if (auth) headers["Authorization"] = auth;
     }
+    headers["X-Origin"] = YT_BASE;
     if (sessionState.authUser) headers["X-Goog-AuthUser"] = sessionState.authUser;
     if (sessionState.pageId) headers["X-Goog-PageId"] = sessionState.pageId;
   }
@@ -1285,6 +1305,7 @@ async function postInnerTube(endpoint, body, { authenticated = false, gl = null,
         }
         const status = resp?.status || 0;
         lastErr = new Error(resp?.error || `InnerTube ${endpoint} HTTP ${status}`);
+        lastErr.status = status;
         if (status > 0 && status < 500 && status !== 429) {
           lastErr.noRetry = true;
           throw lastErr;
@@ -1306,6 +1327,7 @@ async function postInnerTube(endpoint, body, { authenticated = false, gl = null,
           return data;
         }
         lastErr = new Error(`InnerTube ${endpoint} HTTP ${res.status}`);
+        lastErr.status = res.status;
         if (res.status < 500 && res.status !== 429) {
           lastErr.noRetry = true;
           throw lastErr;
@@ -3691,30 +3713,434 @@ function unwrapYoutubeRedirectUrl(rawUrl) {
   return "";
 }
 
-function extractLikeInfoFromPrimary(vpi) {
+function findNestedKeyValue(root, targetKey, predicate = null) {
+  let found = null;
+  const seen = new Set();
+  function walk(node) {
+    if (found !== null || !node || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(node, targetKey)) {
+      const candidate = node[targetKey];
+      if (!predicate || predicate(candidate)) {
+        found = candidate;
+        return;
+      }
+    }
+    for (const val of Object.values(node)) walk(val);
+  }
+  walk(root);
+  return found;
+}
+
+function normalizeLikeStatus(raw) {
+  const upper = String(raw || "").trim().toUpperCase();
+  if (upper === "LIKE" || upper === "LIKED") return "LIKE";
+  if (upper === "DISLIKE" || upper === "DISLIKED") return "DISLIKE";
+  return "INDIFFERENT";
+}
+
+function cleanLikeCountTitle(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || /^(like|dislike)$/i.test(trimmed)) return "";
+  return trimmed;
+}
+
+function parseExactLikeNumber(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  const match =
+    raw.match(/along with\s+([\d,]+)\s+other/i) ||
+    raw.match(/^([\d,]+)\s+likes?$/i) ||
+    raw.match(/^([\d,]+)$/);
+  if (!match) return null;
+  const num = Number(match[1].replace(/,/g, ""));
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+function extractWatchEntityMaps(root) {
+  const likeStatusByKey = new Map();
+  const likeCountByKey = new Map();
+  const subscriptionByKey = new Map();
+  let firstLikeStatus = "";
+  let firstLikeCountEntity = null;
+  let firstSubscriptionState = null;
+
+  const mutations = root?.frameworkUpdates?.entityBatchUpdate?.mutations;
+  if (Array.isArray(mutations)) {
+    for (const m of mutations) {
+      const key = String(m?.entityKey || "");
+      const payload = m?.payload;
+      if (!payload || typeof payload !== "object") continue;
+
+      if (payload.likeStatusEntity) {
+        const status = normalizeLikeStatus(payload.likeStatusEntity.likeStatus);
+        const entityKey = String(payload.likeStatusEntity.key || key);
+        if (entityKey) likeStatusByKey.set(entityKey, status);
+        if (key && key !== entityKey) likeStatusByKey.set(key, status);
+        if (!firstLikeStatus) firstLikeStatus = status;
+      }
+
+      if (payload.likeCountEntity) {
+        const lce = payload.likeCountEntity;
+        const entityKey = String(lce.key || key);
+        if (entityKey) likeCountByKey.set(entityKey, lce);
+        if (key && key !== entityKey) likeCountByKey.set(key, lce);
+        if (!firstLikeCountEntity) firstLikeCountEntity = lce;
+      }
+
+      if (payload.subscriptionStateEntity && typeof payload.subscriptionStateEntity.subscribed === "boolean") {
+        const sub = payload.subscriptionStateEntity.subscribed;
+        const entityKey = String(payload.subscriptionStateEntity.key || key);
+        if (entityKey) subscriptionByKey.set(entityKey, sub);
+        if (key && key !== entityKey) subscriptionByKey.set(key, sub);
+        if (firstSubscriptionState === null) firstSubscriptionState = sub;
+      }
+    }
+  }
+
+  return {
+    likeStatusByKey,
+    likeCountByKey,
+    subscriptionByKey,
+    firstLikeStatus,
+    firstLikeCountEntity,
+    firstSubscriptionState
+  };
+}
+
+function extractLikeCountVariants(lce) {
+  if (!lce || typeof lce !== "object") return null;
+  const likedCompact = cleanLikeCountTitle(getText(lce.likeCountIfLiked));
+  const indifferentCompact = cleanLikeCountTitle(getText(lce.likeCountIfIndifferent));
+  const dislikedCompact = cleanLikeCountTitle(getText(lce.likeCountIfDisliked));
+  const likedExpanded = getText(lce.expandedLikeCountIfLiked).trim();
+  const indifferentExpanded = getText(lce.expandedLikeCountIfIndifferent).trim();
+  const dislikedExpanded = getText(lce.expandedLikeCountIfDisliked).trim();
+
+  let likedNumber = null;
+  if (lce.likeCountIfLikedNumber != null && String(lce.likeCountIfLikedNumber).trim() !== "") {
+    const parsed = Number(String(lce.likeCountIfLikedNumber).replace(/[^\d]/g, ""));
+    if (Number.isFinite(parsed) && parsed >= 0) likedNumber = parsed;
+  }
+
+  const hasAny = Boolean(
+    likedCompact ||
+      indifferentCompact ||
+      dislikedCompact ||
+      likedExpanded ||
+      indifferentExpanded ||
+      dislikedExpanded ||
+      likedNumber != null
+  );
+  if (!hasAny) return null;
+
+  return {
+    LIKE: { compact: likedCompact, expanded: likedExpanded },
+    INDIFFERENT: { compact: indifferentCompact, expanded: indifferentExpanded },
+    DISLIKE: { compact: dislikedCompact, expanded: dislikedExpanded },
+    likedNumber
+  };
+}
+
+export function extractLikeInfoFromWatch(vpi, entityMaps = null) {
+  const empty = {
+    likeCountText: "",
+    likeExactText: "",
+    likeCount: null,
+    likeStatus: "INDIFFERENT",
+    likeParams: "",
+    dislikeParams: "",
+    removeLikeParams: "",
+    removeDislikeParams: "",
+    likeCountVariants: null,
+    ratingsDisabled: false
+  };
   const buttons = vpi?.videoActions?.menuRenderer?.topLevelButtons;
-  if (!Array.isArray(buttons)) return { likeCountText: "", likeExactText: "" };
+  if (!Array.isArray(buttons)) return empty;
 
   for (const btn of buttons) {
     const seg = btn?.segmentedLikeDislikeButtonViewModel;
-    const vm =
-      seg?.likeButtonViewModel?.likeButtonViewModel?.toggleButtonViewModel?.toggleButtonViewModel
-        ?.defaultButtonViewModel?.buttonViewModel;
-    if (vm) {
-      const title = String(vm.title || "").trim();
-      const a11y = String(vm.accessibilityText || "").trim();
-      const cleanedTitle = /^like$/i.test(title) ? "" : title;
-      return { likeCountText: cleanedTitle, likeExactText: a11y };
+    if (seg) {
+      const likeVm = seg.likeButtonViewModel?.likeButtonViewModel || null;
+      const dislikeVm = seg.dislikeButtonViewModel?.dislikeButtonViewModel || null;
+      const likeToggle = likeVm?.toggleButtonViewModel?.toggleButtonViewModel || null;
+      const dislikeToggle = dislikeVm?.toggleButtonViewModel?.toggleButtonViewModel || null;
+      const defaultLikeVm = likeToggle?.defaultButtonViewModel?.buttonViewModel || null;
+      const toggledLikeVm = likeToggle?.toggledButtonViewModel?.buttonViewModel || null;
+      const defaultDislikeVm = dislikeToggle?.defaultButtonViewModel?.buttonViewModel || null;
+      const toggledDislikeVm = dislikeToggle?.toggledButtonViewModel?.buttonViewModel || null;
+
+      const statusKey = String(
+        likeVm?.likeStatusEntityKey ||
+          likeVm?.likeStatusEntity?.key ||
+          dislikeVm?.dislikeEntityKey ||
+          ""
+      );
+      let likeStatus = "INDIFFERENT";
+      if (statusKey && entityMaps?.likeStatusByKey?.has(statusKey)) {
+        likeStatus = entityMaps.likeStatusByKey.get(statusKey);
+      } else if (likeVm?.likeStatusEntity?.likeStatus) {
+        likeStatus = normalizeLikeStatus(likeVm.likeStatusEntity.likeStatus);
+      } else if (entityMaps?.firstLikeStatus) {
+        likeStatus = entityMaps.firstLikeStatus;
+      } else if (likeToggle?.isToggled === true) {
+        likeStatus = "LIKE";
+      } else if (dislikeToggle?.isToggled === true) {
+        likeStatus = "DISLIKE";
+      }
+
+      const countKey = String(seg.likeCountEntity?.key || "");
+      const lce =
+        (countKey && entityMaps?.likeCountByKey?.get(countKey)) ||
+        entityMaps?.firstLikeCountEntity ||
+        seg.likeCountEntity ||
+        null;
+      const likeCountVariants = extractLikeCountVariants(lce);
+
+      const defaultTitle = cleanLikeCountTitle(defaultLikeVm?.title);
+      const toggledTitle = cleanLikeCountTitle(toggledLikeVm?.title);
+      const variantForStatus = likeCountVariants?.[likeStatus] || null;
+      const likeCountText =
+        variantForStatus?.compact ||
+        (likeStatus === "LIKE" ? toggledTitle || defaultTitle : defaultTitle || toggledTitle);
+
+      const defaultA11y = String(defaultLikeVm?.accessibilityText || "").trim();
+      const toggledA11y = String(toggledLikeVm?.accessibilityText || "").trim();
+      let likeCount = null;
+      if (likeCountVariants?.likedNumber != null) {
+        likeCount =
+          likeStatus === "LIKE"
+            ? likeCountVariants.likedNumber
+            : Math.max(0, likeCountVariants.likedNumber - 1);
+      } else if (variantForStatus?.expanded) {
+        likeCount = parseExactLikeNumber(variantForStatus.expanded);
+      }
+      if (likeCount == null && likeCountText && /^\d[\d,]*$/.test(likeCountText)) {
+        likeCount = parseExactLikeNumber(likeCountText);
+      }
+      if (likeCount == null) {
+        const fromToggled = parseExactLikeNumber(toggledA11y);
+        const fromDefault = parseExactLikeNumber(defaultA11y);
+        if (likeStatus === "LIKE") {
+          if (fromToggled != null) {
+            likeCount = fromToggled;
+          } else if (fromDefault != null) {
+            likeCount = /along with\s+[\d,]+\s+other/i.test(defaultA11y)
+              ? fromDefault + 1
+              : fromDefault;
+          }
+        } else {
+          likeCount = fromDefault != null ? fromDefault : fromToggled;
+        }
+      }
+
+      const likeExactText =
+        (likeCount != null ? `${likeCount.toLocaleString("en-US")} likes` : "") ||
+        variantForStatus?.expanded ||
+        (likeStatus === "LIKE" ? toggledA11y || defaultA11y : defaultA11y || toggledA11y);
+
+      const likeEp = findNestedKeyValue(
+        defaultLikeVm,
+        "likeEndpoint",
+        (ep) => ep && (ep.status === "LIKE" || Boolean(ep.likeParams))
+      );
+      const removeLikeEp = findNestedKeyValue(
+        toggledLikeVm,
+        "likeEndpoint",
+        (ep) => ep && (ep.status === "INDIFFERENT" || Boolean(ep.removeLikeParams))
+      );
+      const dislikeEp = findNestedKeyValue(
+        defaultDislikeVm,
+        "likeEndpoint",
+        (ep) => ep && (ep.status === "DISLIKE" || Boolean(ep.dislikeParams))
+      );
+      const removeDislikeEp = findNestedKeyValue(
+        toggledDislikeVm,
+        "likeEndpoint",
+        (ep) => ep && (ep.status === "INDIFFERENT" || Boolean(ep.removeLikeParams))
+      );
+
+      const likeParams = String(likeEp?.likeParams || "");
+      const removeLikeParams = String(removeLikeEp?.removeLikeParams || "");
+      const dislikeParams = String(dislikeEp?.dislikeParams || "");
+      const removeDislikeParams = String(removeDislikeEp?.removeLikeParams || removeLikeParams);
+      const ratingsDisabled = Boolean(defaultLikeVm?.isDisabled && defaultDislikeVm?.isDisabled);
+
+      return {
+        likeCountText,
+        likeExactText,
+        likeCount,
+        likeStatus,
+        likeParams,
+        dislikeParams,
+        removeLikeParams,
+        removeDislikeParams,
+        likeCountVariants,
+        ratingsDisabled
+      };
     }
 
-    const legacy = btn?.segmentedLikeDislikeButtonRenderer?.likeButton?.toggleButtonRenderer;
-    if (legacy) {
-      const title = getText(legacy.defaultText).trim();
-      const a11y = legacy.accessibilityData?.accessibilityData?.label || "";
-      return { likeCountText: /^like$/i.test(title) ? "" : title, likeExactText: a11y };
+    const legacySeg = btn?.segmentedLikeDislikeButtonRenderer;
+    const legacyLike = legacySeg?.likeButton?.toggleButtonRenderer;
+    if (legacyLike) {
+      const legacyDislike = legacySeg?.dislikeButton?.toggleButtonRenderer || null;
+      const likeStatus = legacyLike.isToggled
+        ? "LIKE"
+        : legacyDislike?.isToggled
+          ? "DISLIKE"
+          : "INDIFFERENT";
+      const defaultTitle = cleanLikeCountTitle(getText(legacyLike.defaultText));
+      const toggledTitle = cleanLikeCountTitle(getText(legacyLike.toggledText));
+      const likeCountText =
+        likeStatus === "LIKE" ? toggledTitle || defaultTitle : defaultTitle || toggledTitle;
+      const a11y =
+        (likeStatus === "LIKE"
+          ? legacyLike.toggledAccessibilityData?.accessibilityData?.label
+          : legacyLike.accessibilityData?.accessibilityData?.label) ||
+        legacyLike.accessibilityData?.accessibilityData?.label ||
+        "";
+      let likeCount =
+        likeCountText && /^\d[\d,]*$/.test(likeCountText)
+          ? parseExactLikeNumber(likeCountText)
+          : parseExactLikeNumber(a11y);
+      if (likeCount == null && likeCountText === "" && /along with\s+0\s+other/i.test(a11y)) {
+        likeCount = likeStatus === "LIKE" ? 1 : 0;
+      }
+      const likeParams = String(legacyLike.defaultServiceEndpoint?.likeEndpoint?.likeParams || "");
+      const removeLikeParams = String(
+        legacyLike.toggledServiceEndpoint?.likeEndpoint?.removeLikeParams || ""
+      );
+      const dislikeParams = String(
+        legacyDislike?.defaultServiceEndpoint?.likeEndpoint?.dislikeParams || ""
+      );
+      const removeDislikeParams = String(
+        legacyDislike?.toggledServiceEndpoint?.likeEndpoint?.removeLikeParams || removeLikeParams
+      );
+      return {
+        likeCountText,
+        likeExactText: likeCount != null ? `${likeCount.toLocaleString("en-US")} likes` : a11y,
+        likeCount,
+        likeStatus,
+        likeParams,
+        dislikeParams,
+        removeLikeParams,
+        removeDislikeParams,
+        likeCountVariants: null,
+        ratingsDisabled: Boolean(legacyLike.isDisabled && legacyDislike?.isDisabled)
+      };
     }
   }
-  return { likeCountText: "", likeExactText: "" };
+
+  return empty;
+}
+
+export function extractSubscribeInfoFromWatch(vsi, entityMaps = null, fallbackChannelId = "") {
+  if (!vsi || typeof vsi !== "object") {
+    return {
+      subscribed: null,
+      canSubscribe: Boolean(fallbackChannelId),
+      subscribeParams: "",
+      unsubscribeParams: "",
+      subscribeChannelIds: fallbackChannelId ? [fallbackChannelId] : [],
+      unsubscribeChannelIds: fallbackChannelId ? [fallbackChannelId] : []
+    };
+  }
+
+  const sbr = vsi?.subscribeButton?.subscribeButtonRenderer || null;
+  if (sbr) {
+    const entityKey = String(sbr.subscribedEntityKey || "");
+    let subscribed = null;
+    if (entityKey && entityMaps?.subscriptionByKey?.has(entityKey)) {
+      subscribed = entityMaps.subscriptionByKey.get(entityKey);
+    } else if (typeof sbr.subscribed === "boolean") {
+      subscribed = sbr.subscribed;
+    } else if (typeof entityMaps?.firstSubscriptionState === "boolean") {
+      subscribed = entityMaps.firstSubscriptionState;
+    }
+
+    const subEp = findNestedKeyValue(sbr.onSubscribeEndpoints, "subscribeEndpoint");
+    const unsubEp = findNestedKeyValue(sbr.onUnsubscribeEndpoints, "unsubscribeEndpoint");
+    const defaultIds = sbr.channelId
+      ? [String(sbr.channelId)]
+      : fallbackChannelId
+        ? [fallbackChannelId]
+        : [];
+    const subscribeChannelIds =
+      Array.isArray(subEp?.channelIds) && subEp.channelIds.length > 0
+        ? subEp.channelIds.map(String)
+        : defaultIds;
+    const unsubscribeChannelIds =
+      Array.isArray(unsubEp?.channelIds) && unsubEp.channelIds.length > 0
+        ? unsubEp.channelIds.map(String)
+        : subscribeChannelIds;
+
+    return {
+      subscribed,
+      canSubscribe: sbr.enabled !== false && subscribeChannelIds.length > 0,
+      subscribeParams: String(subEp?.params || ""),
+      unsubscribeParams: String(unsubEp?.params || ""),
+      subscribeChannelIds,
+      unsubscribeChannelIds
+    };
+  }
+
+  const sbvm = vsi?.subscribeButton?.subscribeButtonViewModel || null;
+  if (sbvm) {
+    const entityKey = String(sbvm.stateEntityStoreKey || sbvm.subscribeStateEntityStoreKey || "");
+    let subscribed = null;
+    if (entityKey && entityMaps?.subscriptionByKey?.has(entityKey)) {
+      subscribed = entityMaps.subscriptionByKey.get(entityKey);
+    } else if (typeof sbvm.isSubscribed === "boolean") {
+      subscribed = sbvm.isSubscribed;
+    } else if (typeof entityMaps?.firstSubscriptionState === "boolean") {
+      subscribed = entityMaps.firstSubscriptionState;
+    }
+
+    const subEp = findNestedKeyValue(
+      sbvm.subscribeButtonContent || sbvm,
+      "subscribeEndpoint"
+    );
+    const unsubEp = findNestedKeyValue(
+      sbvm.unsubscribeButtonContent || sbvm,
+      "unsubscribeEndpoint"
+    );
+    const defaultIds = sbvm.channelId
+      ? [String(sbvm.channelId)]
+      : fallbackChannelId
+        ? [fallbackChannelId]
+        : [];
+    const subscribeChannelIds =
+      Array.isArray(subEp?.channelIds) && subEp.channelIds.length > 0
+        ? subEp.channelIds.map(String)
+        : defaultIds;
+    const unsubscribeChannelIds =
+      Array.isArray(unsubEp?.channelIds) && unsubEp.channelIds.length > 0
+        ? unsubEp.channelIds.map(String)
+        : subscribeChannelIds;
+
+    return {
+      subscribed,
+      canSubscribe: sbvm.disableSubscribeButton !== true && subscribeChannelIds.length > 0,
+      subscribeParams: String(subEp?.params || ""),
+      unsubscribeParams: String(unsubEp?.params || ""),
+      subscribeChannelIds,
+      unsubscribeChannelIds
+    };
+  }
+
+  // Own channel or disabled subscription UI when vsi is present without a subscribe button
+  return {
+    subscribed: null,
+    canSubscribe: false,
+    subscribeParams: "",
+    unsubscribeParams: "",
+    subscribeChannelIds: [],
+    unsubscribeChannelIds: []
+  };
 }
 
 function extractOwnerVerified(vsi) {
@@ -3892,7 +4318,11 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
     return callBackgroundApi("fetchWatchPageData", [id, { fallbackStream }]);
   }
 
-  const useAuth = sessionState.loggedIn === true;
+  let useAuth = sessionState.loggedIn === true;
+  if (!useAuth && sessionState.loggedIn !== false && (customSapisidProvider || globalThis.chrome?.cookies?.get)) {
+    const auth = await computeSapisidHash();
+    useAuth = Boolean(auth);
+  }
   const nextReq = useAuth
     ? postInnerTube("next", { videoId: id }, { authenticated: true }).catch(() =>
         postInnerTube("next", { videoId: id }, { authenticated: false })
@@ -3903,8 +4333,24 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
     postInnerTube("player", { videoId: id }, { authenticated: false })
   ]);
 
-  const next = nextSettled.status === "fulfilled" ? nextSettled.value : null;
+  let next = nextSettled.status === "fulfilled" ? nextSettled.value : null;
   const player = playerSettled.status === "fulfilled" ? playerSettled.value : null;
+
+  if (
+    useAuth &&
+    next &&
+    !sessionState.htmlBootstrapped &&
+    (getInnerTubeLoggedInFlag(next) === false ||
+      next?.responseContext?.mainAppWebResponseContext?.loggedOut === true)
+  ) {
+    await ensureSession({ needHtmlAuthMeta: true }).catch(() => null);
+    if (sessionState.loggedIn === true) {
+      const retryNext = await postInnerTube("next", { videoId: id }, { authenticated: true }).catch(
+        () => null
+      );
+      if (retryNext) next = retryNext;
+    }
+  }
 
   if (!next && !player && !fallbackStream) {
     throw new Error("Could not load live stream details.");
@@ -3914,6 +4360,7 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
   const vpi = primaryContents.find((c) => c?.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer || null;
   const vsi = primaryContents.find((c) => c?.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer || null;
   const secondaryRoot = next?.contents?.twoColumnWatchNextResults?.secondaryResults || null;
+  const entityMaps = extractWatchEntityMaps(next);
 
   const vd = player?.videoDetails || {};
   const mf = player?.microformat?.playerMicroformatRenderer || {};
@@ -3958,7 +4405,8 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
   const subscriberCountText = getText(owner?.subscriberCountText).trim();
   const verified = extractOwnerVerified(vsi);
 
-  const { likeCountText, likeExactText } = extractLikeInfoFromPrimary(vpi);
+  const likeInfo = extractLikeInfoFromWatch(vpi, entityMaps);
+  const subInfo = extractSubscribeInfoFromWatch(vsi, entityMaps, channelId);
   const hasLiveChat = Boolean(
     next?.contents?.twoColumnWatchNextResults?.conversationBar?.liveChatRenderer
   );
@@ -4020,8 +4468,23 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
       isLive,
       startTimestamp,
       dateText,
-      likeCountText,
-      likeExactText,
+      likeCountText: likeInfo.likeCountText,
+      likeExactText: likeInfo.likeExactText,
+      likeCount: likeInfo.likeCount,
+      likeStatus: likeInfo.likeStatus,
+      likeParams: likeInfo.likeParams,
+      dislikeParams: likeInfo.dislikeParams,
+      removeLikeParams: likeInfo.removeLikeParams,
+      removeDislikeParams: likeInfo.removeDislikeParams,
+      likeCountVariants: likeInfo.likeCountVariants,
+      ratingsDisabled: likeInfo.ratingsDisabled,
+      subscribed: subInfo.subscribed,
+      canSubscribe: subInfo.canSubscribe,
+      subscribeParams: subInfo.subscribeParams,
+      unsubscribeParams: subInfo.unsubscribeParams,
+      subscribeChannelIds: subInfo.subscribeChannelIds,
+      unsubscribeChannelIds: subInfo.unsubscribeChannelIds,
+      watchMetaLoaded: Boolean(vpi || vsi),
       hasLiveChat,
       playableInEmbed,
       description,
@@ -4031,6 +4494,221 @@ export async function fetchWatchPageData(videoId, { fallbackStream = null } = {}
       isGaming: Boolean(game || /^gaming$/i.test(mfCategory) || fallbackStream?.isGaming)
     },
     similarStreams
+  };
+}
+
+function createAuthRequiredError(message = "Sign in on YouTube to continue.") {
+  const err = new Error(message);
+  err.code = "AUTH_REQUIRED";
+  return err;
+}
+
+function isResponseAuthRequired(res) {
+  if (!res || typeof res !== "object") return false;
+  if (res?.responseContext?.mainAppWebResponseContext?.loggedOut === true) return true;
+  if (getInnerTubeLoggedInFlag(res) === false) return true;
+  if (Array.isArray(res.actions)) {
+    for (const action of res.actions) {
+      const popup = action?.openPopupAction?.popup;
+      if (popup?.modalWithTitleAndButtonRenderer) return true;
+      if (findNestedKeyValue(popup, "signInEndpoint")) return true;
+    }
+  }
+  return false;
+}
+
+async function runAuthenticatedMutation(endpoint, body) {
+  if (customSapisidProvider || globalThis.chrome?.cookies?.get) {
+    const auth = await computeSapisidHash();
+    if (!auth) {
+      sessionState.loggedIn = false;
+      sessionState.authUser = "0";
+      sessionState.pageId = "";
+      notifySessionUpdated();
+      throw createAuthRequiredError();
+    }
+  }
+
+  let res = null;
+  let lastErr = null;
+  try {
+    res = await postInnerTube(endpoint, body, { authenticated: true });
+  } catch (err) {
+    lastErr = err;
+  }
+
+  const needsAuthRetry =
+    (lastErr && (lastErr.status === 401 || lastErr.status === 403)) ||
+    (res && isResponseAuthRequired(res));
+
+  if (needsAuthRetry) {
+    if (!sessionState.htmlBootstrapped) {
+      await ensureSession({ needHtmlAuthMeta: true }).catch(() => null);
+      if (sessionState.loggedIn === true) {
+        res = await postInnerTube(endpoint, body, { authenticated: true });
+        if (!isResponseAuthRequired(res)) {
+          if (res?.error) {
+            throw new Error(res.error.message || `InnerTube ${endpoint} failed`);
+          }
+          return res;
+        }
+      }
+    }
+    sessionState.loggedIn = false;
+    notifySessionUpdated();
+    throw createAuthRequiredError();
+  }
+
+  if (lastErr) throw lastErr;
+  if (res?.error) {
+    throw new Error(res.error.message || `InnerTube ${endpoint} failed`);
+  }
+  return res;
+}
+
+export async function setVideoLikeStatus(videoId, status, { params = "" } = {}) {
+  const id = String(videoId || "").trim();
+  const targetStatus = normalizeLikeStatus(status);
+  if (!id) throw new Error("Missing video ID.");
+  if (shouldProxyViaBackground()) {
+    return callBackgroundApi("setVideoLikeStatus", [id, targetStatus, { params }]);
+  }
+
+  const endpoint =
+    targetStatus === "LIKE"
+      ? "like/like"
+      : targetStatus === "DISLIKE"
+        ? "like/dislike"
+        : "like/removelike";
+
+  const makePayload = (p) => {
+    const body = { target: { videoId: id } };
+    if (p) body.params = p;
+    return body;
+  };
+
+  let res;
+  try {
+    res = await runAuthenticatedMutation(endpoint, makePayload(params));
+  } catch (err) {
+    // If params were absent (for example, stream opened while signed out and user signed in later),
+    // fetch fresh authenticated watch metadata to obtain valid action params and retry once.
+    if (err?.status === 400 && !params) {
+      const freshNext = await postInnerTube("next", { videoId: id }, { authenticated: true }).catch(
+        () => null
+      );
+      const freshContents =
+        freshNext?.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
+      const freshVpi =
+        freshContents.find((c) => c?.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer || null;
+      const freshLikeInfo = extractLikeInfoFromWatch(freshVpi, extractWatchEntityMaps(freshNext));
+      const freshParam =
+        targetStatus === "LIKE"
+          ? freshLikeInfo.likeParams
+          : targetStatus === "DISLIKE"
+            ? freshLikeInfo.dislikeParams
+            : freshLikeInfo.removeLikeParams || freshLikeInfo.removeDislikeParams;
+      if (!freshParam) throw err;
+      res = await runAuthenticatedMutation(endpoint, makePayload(freshParam));
+    } else {
+      throw err;
+    }
+  }
+
+  const entityMaps = extractWatchEntityMaps(res);
+  const confirmedStatus = entityMaps.firstLikeStatus || targetStatus;
+  const likeCountVariants = extractLikeCountVariants(entityMaps.firstLikeCountEntity);
+
+  return {
+    ok: true,
+    videoId: id,
+    likeStatus: confirmedStatus,
+    likeCountVariants
+  };
+}
+
+export async function setChannelSubscription(
+  channelId,
+  subscribe,
+  { params = "", channelIds = null, videoId = "" } = {}
+) {
+  const id = String(channelId || "").trim();
+  const wantSubscribed = Boolean(subscribe);
+  if (!id) throw new Error("Missing channel ID.");
+  if (shouldProxyViaBackground()) {
+    return callBackgroundApi("setChannelSubscription", [
+      id,
+      wantSubscribed,
+      { params, channelIds, videoId }
+    ]);
+  }
+
+  const endpoint = wantSubscribed ? "subscription/subscribe" : "subscription/unsubscribe";
+  const ids =
+    Array.isArray(channelIds) && channelIds.length > 0
+      ? channelIds.map(String).filter(Boolean)
+      : [id];
+
+  const makePayload = (targetIds, p) => {
+    const body = { channelIds: targetIds };
+    if (p) body.params = p;
+    return body;
+  };
+
+  let res;
+  try {
+    res = await runAuthenticatedMutation(endpoint, makePayload(ids, params));
+  } catch (err) {
+    if (err?.status === 400 && !params && videoId) {
+      const freshNext = await postInnerTube(
+        "next",
+        { videoId: String(videoId) },
+        { authenticated: true }
+      ).catch(() => null);
+      const freshContents =
+        freshNext?.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
+      const freshVsi =
+        freshContents.find((c) => c?.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer ||
+        null;
+      const freshSub = extractSubscribeInfoFromWatch(
+        freshVsi,
+        extractWatchEntityMaps(freshNext),
+        id
+      );
+      const freshParam = wantSubscribed ? freshSub.subscribeParams : freshSub.unsubscribeParams;
+      const freshIds = wantSubscribed
+        ? freshSub.subscribeChannelIds
+        : freshSub.unsubscribeChannelIds;
+      if (!freshParam) throw err;
+      res = await runAuthenticatedMutation(
+        endpoint,
+        makePayload(freshIds.length > 0 ? freshIds : ids, freshParam)
+      );
+    } else {
+      throw err;
+    }
+  }
+
+  let confirmedSubscribed = null;
+  if (Array.isArray(res?.actions)) {
+    for (const action of res.actions) {
+      if (typeof action?.updateSubscribeButtonAction?.subscribed === "boolean") {
+        confirmedSubscribed = action.updateSubscribeButtonAction.subscribed;
+      }
+    }
+  }
+  const entityMaps = extractWatchEntityMaps(res);
+  if (confirmedSubscribed === null && typeof entityMaps.firstSubscriptionState === "boolean") {
+    confirmedSubscribed = entityMaps.firstSubscriptionState;
+  }
+  if (confirmedSubscribed !== null && confirmedSubscribed !== wantSubscribed) {
+    throw new Error("Could not update subscription.");
+  }
+
+  return {
+    ok: true,
+    channelId: id,
+    subscribed: confirmedSubscribed !== null ? confirmedSubscribed : wantSubscribed
   };
 }
 

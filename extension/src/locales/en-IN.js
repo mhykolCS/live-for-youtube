@@ -5,6 +5,7 @@
 
 export default {
   "sidebar.signIn": "Sign in to YouTube",
+  "toast.signInYoutube": "Sign in to YouTube",
   "common.retry": "Try again",
   "settings.resetDefaults": "Reset to defaults"
 };

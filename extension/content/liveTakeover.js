@@ -11,6 +11,127 @@
     return;
   }
 
+  const DEFAULT_TITLE = "Live for YouTube";
+  const ICON_SVG_URL = chrome.runtime.getURL("icons/icon.svg");
+  const ICON_PNG_URL = chrome.runtime.getURL("icons/icon32.png");
+
+  function isAnyIconLink(node) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE || node.tagName !== "LINK") {
+      return false;
+    }
+    const rel = (node.getAttribute("rel") || "").toLowerCase();
+    return rel.split(/\s+/).includes("icon");
+  }
+
+  function isExtensionIconLink(node) {
+    if (!isAnyIconLink(node)) return false;
+    const href = node.href || node.getAttribute("href") || "";
+    return href === ICON_SVG_URL || href === ICON_PNG_URL;
+  }
+
+  function ensureExtensionIcons(head) {
+    if (!head) return;
+    const desired = [
+      { type: "image/svg+xml", href: ICON_SVG_URL, sizes: "" },
+      { type: "image/png", href: ICON_PNG_URL, sizes: "32x32" }
+    ];
+    for (const spec of desired) {
+      let exists = false;
+      for (const link of head.querySelectorAll("link")) {
+        if (isExtensionIconLink(link) && (link.href || link.getAttribute("href")) === spec.href) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.type = spec.type;
+        if (spec.sizes) link.setAttribute("sizes", spec.sizes);
+        link.href = spec.href;
+        head.appendChild(link);
+      }
+    }
+  }
+
+  // Claim <head>, <title>, and favicon synchronously at document_start so Blink
+  // adopts "Live for YouTube" before the parser reads live.youtube.com's 404 <title>Oops</title>.
+  let earlyHead = null;
+  let earlyTitle = null;
+
+  function claimEarlyDocumentIdentity() {
+    const root = document.documentElement;
+    if (!root) return;
+
+    if (!earlyHead || !earlyHead.isConnected) {
+      earlyHead = document.head || document.createElement("head");
+      if (!earlyHead.parentNode) {
+        root.prepend(earlyHead);
+      }
+    }
+
+    if (!earlyTitle || earlyTitle.parentNode !== earlyHead) {
+      const existingTitle = earlyHead.querySelector("title");
+      earlyTitle = existingTitle || document.createElement("title");
+      if (earlyTitle.textContent !== DEFAULT_TITLE) {
+        earlyTitle.textContent = DEFAULT_TITLE;
+      }
+      if (earlyHead.firstChild !== earlyTitle) {
+        earlyHead.prepend(earlyTitle);
+      }
+    } else if (earlyTitle.textContent !== DEFAULT_TITLE) {
+      earlyTitle.textContent = DEFAULT_TITLE;
+    }
+
+    // Strip any parser-created 404 <head>, <title>, or YouTube favicon links immediately.
+    for (const child of Array.from(root.children)) {
+      if (child.tagName === "HEAD" && child !== earlyHead) {
+        child.remove();
+      }
+    }
+    for (const titleNode of Array.from(document.querySelectorAll("title"))) {
+      if (titleNode !== earlyTitle) {
+        titleNode.remove();
+      }
+    }
+    for (const linkNode of Array.from(document.querySelectorAll("link"))) {
+      if (isAnyIconLink(linkNode) && !isExtensionIconLink(linkNode)) {
+        linkNode.remove();
+      }
+    }
+
+    ensureExtensionIcons(earlyHead);
+
+    if (document.title !== DEFAULT_TITLE) {
+      document.title = DEFAULT_TITLE;
+    }
+  }
+
+  claimEarlyDocumentIdentity();
+
+  let earlyGuardObserver = null;
+  if (typeof MutationObserver === "function") {
+    earlyGuardObserver = new MutationObserver(() => {
+      claimEarlyDocumentIdentity();
+    });
+    try {
+      earlyGuardObserver.observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+    } catch {
+      earlyGuardObserver = null;
+    }
+  }
+
+  function stopEarlyGuard() {
+    if (earlyGuardObserver) {
+      earlyGuardObserver.disconnect();
+      earlyGuardObserver = null;
+    }
+  }
+
   // Kick off local assets, storage read, JS module compile, and background data prewarm
   // immediately at document_start so they overlap with live.youtube.com DOMContentLoaded.
   const INITIAL_STORAGE_KEYS = [
@@ -135,6 +256,8 @@
   }
 
   function nukeOriginalDocument() {
+    stopEarlyGuard();
+
     const root = document.documentElement;
     clearAttributes(root);
     root.setAttribute("lang", "en");
@@ -147,7 +270,7 @@
       // ignore
     }
 
-    let head = document.head;
+    let head = earlyHead && earlyHead.isConnected ? earlyHead : document.head;
     let body = document.body;
 
     for (const child of Array.from(root.childNodes)) {
@@ -161,8 +284,28 @@
       root.prepend(head);
     } else {
       clearAttributes(head);
-      head.replaceChildren();
     }
+
+    // Preserve the active <title> and extension favicon <link> elements so Chrome
+    // does not briefly revert the tab title to the raw URL or reload the icon during mount.
+    let keptTitle =
+      earlyTitle && earlyTitle.parentNode === head ? earlyTitle : head.querySelector("title");
+    if (!keptTitle) {
+      keptTitle = document.createElement("title");
+      keptTitle.textContent = DEFAULT_TITLE;
+      head.prepend(keptTitle);
+    } else if (!keptTitle.textContent || keptTitle.textContent === "Oops") {
+      keptTitle.textContent = DEFAULT_TITLE;
+    }
+
+    for (const child of Array.from(head.childNodes)) {
+      if (child === keptTitle || isExtensionIconLink(child)) {
+        continue;
+      }
+      child.remove();
+    }
+
+    ensureExtensionIcons(head);
 
     if (!body) {
       body = document.createElement("body");
@@ -181,9 +324,21 @@
     const parser = new DOMParser();
     const parsed = parser.parseFromString(toTrustedHtml(appHtmlText), "text/html");
     const stylesheetPromises = [];
+    const targetTitle = (parsed.title || "").trim() || DEFAULT_TITLE;
 
     for (const child of Array.from(parsed.head.children)) {
       if (child.tagName === "SCRIPT") continue;
+      if (child.tagName === "TITLE") {
+        let existingTitle = document.head.querySelector("title");
+        if (!existingTitle) {
+          existingTitle = document.createElement("title");
+          document.head.prepend(existingTitle);
+        }
+        if (existingTitle.textContent !== targetTitle) {
+          existingTitle.textContent = targetTitle;
+        }
+        continue;
+      }
       if (
         stylesCssText &&
         child.tagName === "LINK" &&
@@ -200,6 +355,13 @@
       if (imported.tagName === "LINK" && imported.hasAttribute("href")) {
         const resolved = resolveExtensionHref(imported.getAttribute("href"));
         imported.setAttribute("href", resolved);
+        if (isExtensionIconLink(imported)) {
+          const alreadyHasIcon = Array.from(document.head.querySelectorAll("link")).some(
+            (link) =>
+              isExtensionIconLink(link) && (link.href || link.getAttribute("href")) === resolved
+          );
+          if (alreadyHasIcon) continue;
+        }
         if ((imported.getAttribute("rel") || "").toLowerCase() === "stylesheet") {
           stylesheetPromises.push(waitForStylesheet(imported));
         }
@@ -207,7 +369,9 @@
       document.head.appendChild(imported);
     }
 
-    document.title = parsed.title || "Live for YouTube";
+    if (document.title !== targetTitle) {
+      document.title = targetTitle;
+    }
 
     for (const node of Array.from(parsed.body.childNodes)) {
       if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "SCRIPT") {
@@ -227,6 +391,7 @@
         waitForDomReady()
       ]);
       if (document.contentType && !document.contentType.includes("html")) {
+        stopEarlyGuard();
         document.documentElement.dataset.ytliveMounted = "true";
         return;
       }
@@ -246,6 +411,7 @@
       document.documentElement.dataset.ytliveMounted = "true";
       await bootPromise;
     } catch (err) {
+      stopEarlyGuard();
       console.error("[Live for YouTube] Failed to mount on live.youtube.com:", err);
       if (document.documentElement) {
         document.documentElement.dataset.ytliveMounted = "true";
