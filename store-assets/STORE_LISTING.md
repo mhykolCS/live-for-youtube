@@ -9,57 +9,83 @@ Browse and watch YouTube live streams on live.youtube.com with live Subscription
 ## Category
 Entertainment
 
-## Description
-Turn `live.youtube.com` into a fast, dark-mode live stream directory and watch experience for YouTube™ with zero backend servers, zero API keys, and zero extra accounts.
+## Support URL
+`https://github.com/mhykolCS/live-for-youtube/issues`
 
-### Features
-- **Hosted on `live.youtube.com`:** Visit `live.youtube.com` directly, click the toolbar icon, or click the native-styled **Live** shortcut added underneath **Home** in YouTube's sidebar.
-- **Built-in Watch Page & Live Chat:** Watch streams directly on `live.youtube.com/watch` with YouTube's embedded player, custom frosted-glass player controls, collapsible Live Chat, channel info, similar live streams, and channel VOD archives.
-- **Live Subscriptions Sidebar:** Automatically surfaces currently live channels from your signed-in YouTube session with viewer counts and active games.
-- **Browse Live:** Explore `Top Live`, `Recommended Live`, `Subscribed`, `Gaming`, `Sports`, `News`, `Music`, `IRL`, and `Podcasts` with region, language, category mix, and viewer sorting (High to Low, Low to High, or YouTube Order).
-- **Hide 24/7 Loops & Unwanted Channels:** Filter out 24/7 loop/radio streams in one click, or hide individual streams and channels from any card menu and manage them in Settings.
-- **Browse Games Directory:** Portrait 3:4 box-art directory of YouTube Gaming's top live games with instant title filtering and dedicated per-game live stream pages (`/games/minecraft`, `/games/valorant`, etc.).
-- **First-Time Control & Opt-In Playback Settings:** The first time you open a YouTube live link, choose whether to watch live streams on `live.youtube.com` or stay on `www.youtube.com`. You can also optionally enable a maximum playback quality lock in Settings (disabled by default).
-- **Live Search & Clean URLs:** Press `/` to search live-only streams, click any category or game tag on a card to jump straight in, and navigate freely with Browser Back and Forward.
-- **Multi-Language Interface:** Supports English, English (India), Japanese, Simplified Chinese, Traditional Chinese, and Hindi.
-- **100% Local & Lightweight:** Uses your browser's existing YouTube session directly with zero background polling when closed and zero external servers.
+## Privacy Policy URL
+`https://mhykolcs.github.io/live-for-youtube/privacy/`
 
-### Disclaimer
+## Description (Plain Text - Copy & Paste Directly Into CWS)
+```text
+Turn live.youtube.com into a fast, dark-mode live stream directory and watch experience for YouTube™ with zero backend servers, zero API keys, and zero extra accounts.
+
+FEATURES
+
+• Hosted on live.youtube.com: Visit live.youtube.com directly, click the toolbar icon, or click the native-styled Live shortcut added underneath Home in YouTube's sidebar.
+• Built-in Watch Page & Live Chat: Watch streams directly on live.youtube.com/watch with YouTube's embedded player, custom frosted-glass player controls, automatic live-edge sync, collapsible Live Chat, Like/Dislike and Subscribe/Unsubscribe actions, native Gift button shortcut, channel info, similar live streams, and channel VOD archives.
+• Live Subscriptions Sidebar: Automatically surfaces currently live channels from your signed-in YouTube session with viewer counts and active games.
+• Browse Live: Explore Top Live, Recommended Live, Subscribed, Gaming, Sports, News, Music, IRL, and Podcasts with region, language, category mix, and viewer sorting (High to Low, Low to High, or YouTube Order).
+• Hide 24/7 Loops & Unwanted Channels: Filter out 24/7 loop/radio streams in one click, or hide individual streams and channels from any card menu and manage them in Settings.
+• Browse Games Directory: Portrait 3:4 box-art directory of YouTube Gaming's top live games with instant title filtering and dedicated per-game live stream pages (/games/minecraft, /games/valorant, and more).
+• First-Time Control & Opt-In Playback Settings: The first time you open a YouTube live link, choose whether to watch live streams on live.youtube.com or stay on www.youtube.com. You can also optionally enable a maximum playback quality lock or toggle the page scrollbar in Settings.
+• Live Search & Clean URLs: Press / to search live-only streams, click any category or game tag on a card to jump straight in, and navigate freely with Browser Back and Forward.
+• Multi-Language Interface: Supports English, English (India), Japanese, Simplified Chinese, Traditional Chinese, and Hindi.
+• 100% Local & Lightweight: Uses your browser's existing YouTube session directly with zero background polling when closed and zero external servers.
+
+DISCLAIMER
+
 Live for YouTube is an unofficial third-party browser extension and is not affiliated with, endorsed by, or sponsored by YouTube™ or Google LLC.
+```
 
 ---
 
 ## Chrome Web Store Privacy Tab
 
 ### Single Purpose Description
-Provides a dedicated live-stream browsing and watching experience for YouTube on `live.youtube.com` (live Subscriptions sidebar, categorized live streams, live games, live search, and a live Watch page with Live Chat), paired with an optional sidebar shortcut and opt-in live-link routing and playback quality controls on `www.youtube.com`.
+Provides a dedicated live-stream browsing and watching experience for YouTube on live.youtube.com (live Subscriptions sidebar, categorized live streams, live games, live search, and a live Watch page with Live Chat and native YouTube watch actions), paired with an optional sidebar shortcut and opt-in live-link routing and playback quality controls on www.youtube.com.
 
 ### Permission Justifications
 
-- **`storage`:** Stores user preferences (display language, region, stream language, sort order, sidebar state, 24/7 loop filter, opt-in live redirect choice, and opt-in maximum quality lock), user-hidden streams/channels, a local game-slug lookup cache, and short-lived local session/feed snapshots (`ytlive_session_v1`, `ytlive_home_cache_v1`, `ytlive_subs_cache_v1`) inside `chrome.storage.local`.
-- **`cookies`:** Reads YouTube's session cookie (`SAPISID` / `__Secure-3PAPISID` / `__Secure-1PAPISID`) strictly in memory in the background service worker to compute the standard `SAPISIDHASH` authorization header for authenticated requests sent directly to `https://www.youtube.com/youtubei/v1/` (`guide`, `browse`, and `next`) so the user's signed-in live Subscriptions and stream metadata load accurately. Cookie values are never stored, logged, or transmitted anywhere outside `https://www.youtube.com`.
+- **`storage`:** Stores user preferences (display language, region, stream language, sort order, sidebar state, scrollbar preference, 24/7 loop filter, opt-in live redirect choice, and opt-in maximum quality lock), user-hidden streams/channels, a local game-slug lookup cache, and short-lived local session/feed snapshots (`ytlive_session_v1`, `ytlive_home_cache_v1`, `ytlive_subs_cache_v1`) inside `chrome.storage.local`.
+- **`cookies`:** Reads YouTube's session cookies (`SAPISID`, `__Secure-3PAPISID`, and `__Secure-1PAPISID`) strictly in memory inside the local background service worker to compute the standard `SAPISIDHASH` authorization header for authenticated requests sent directly to `https://www.youtube.com/youtubei/v1/`. This supports reading signed-in live Subscriptions and watch metadata (`guide`, `browse`, `next`) as well as explicit user-initiated Watch page actions (`like/like`, `like/dislike`, `like/removelike`, `subscription/subscribe`, `subscription/unsubscribe`). Cookie values are never stored, logged, or transmitted anywhere outside `https://www.youtube.com`.
 - **`declarativeNetRequestWithHostAccess`:** Registers a single session rule scoped strictly to this extension's own `initiatorDomains` so extension-initiated requests to `https://www.youtube.com/youtubei/v1/` include the expected `Origin` and `Referer` headers.
 - **`host_permissions` (`https://www.youtube.com/*`, `https://live.youtube.com/*`):**
-  - `https://www.youtube.com/*`: Fetches live stream directories, live game listings, search results, watch metadata, and signed-in live subscriptions directly from YouTube; injects the optional **Live** sidebar shortcut underneath **Home**; shows the first-time choice prompt and handles opt-in live-stream redirection; applies the opt-in maximum quality cap when enabled by the user; and mounts custom player controls exclusively inside `https://www.youtube.com/embed/*` iframes loaded with `ytlive_player=1` by `https://live.youtube.com`.
-  - `https://live.youtube.com/*`: Replaces YouTube's 404 page on `live.youtube.com` with the Live for YouTube directory and Watch UI, and focuses an already open `live.youtube.com` tab when clicking the toolbar icon.
+  - `https://www.youtube.com/*`: Fetches live stream directories, live game listings, search results, watch metadata, and signed-in live subscriptions directly from YouTube, and sends user-initiated Like/Dislike and Subscribe/Unsubscribe actions; injects the optional Live sidebar shortcut underneath Home; shows the first-time choice prompt and handles opt-in live-stream redirection; applies the opt-in maximum quality cap when enabled by the user; mounts custom player controls exclusively inside `https://www.youtube.com/embed/*` iframes loaded with `ytlive_player=1` by `https://live.youtube.com`; and bridges the Watch page Gift button to YouTube's native support/gifting picker exclusively inside `https://www.youtube.com/live_chat*` iframes embedded by `https://live.youtube.com`.
+  - `https://live.youtube.com/*`: Replaces YouTube's currently 404 page on `live.youtube.com` with the Live for YouTube directory and Watch UI, and focuses an already open `live.youtube.com` tab when clicking the toolbar icon.
 
 ### Remote Code
 **No**, this extension does not use remote code. All JavaScript, CSS, SVG icons, and open-source font files (Roboto and Outfit) are bundled locally inside the extension package.
 
-### Data Usage Certification
-Check: **"I certify that my data usage complies with the Chrome Web Store Developer Program Policies"** and declare **zero user data collection, sale, or third-party transfer**.
+### Data Usage & Privacy Policy
+- **Privacy Policy URL:** `https://mhykolcs.github.io/live-for-youtube/privacy/`
+- **Certification:** Check **"I certify that my data usage complies with the Chrome Web Store Developer Program Policies"**. All requests happen strictly locally between the user's browser and YouTube (`https://www.youtube.com`); zero user data is collected by developer servers, sold, or transferred to third parties.
 
 ---
 
 ## Notes for Chrome Web Store Reviewer
-- **`world: "MAIN"` + `all_frames: true` on `https://www.youtube.com/embed/*` (`content/embedPlayer.js` & `content/embedPlayer.css`):** Immediately exits on line 20 unless the query parameter `ytlive_player=1` is present AND `location.ancestorOrigins` (or `document.referrer`) is `https://live.youtube.com`. Normal third-party YouTube embeds are completely unaffected. Ads (`.ad-showing` / `.ad-interrupting`) and YouTube error screens are passed through unmodified.
-- **`world: "MAIN"` on `https://www.youtube.com/*` (`content/ytLiveRedirectMain.js`):** Reads `playerResponse` to detect whether the current watch page is an active, embeddable live stream (used for the first-time choice prompt and the opt-in live redirect). Site-wide maximum quality enforcement is **disabled by default** and runs no timers or quality API calls unless explicitly enabled by the user in Settings.
-- **First-time live link prompt:** On a fresh install, opening a YouTube live link shows a one-time dialog letting the user choose between watching on `live.youtube.com` or staying on `www.youtube.com`. No automatic redirection happens without the user opting in.
+
+### Why `live.youtube.com` Is Replaced
+- `https://live.youtube.com/` currently serves a YouTube 404 ("Oops") page. `content/liveTakeover.js` replaces that 404 page with the local Live for YouTube directory and Watch UI, and sets the extension title and favicon early so the tab does not flash "Oops". Live for YouTube is clearly labeled as an unofficial third-party extension and makes no claim of Google or YouTube affiliation.
+
+### All 3 `world: "MAIN"` Content Scripts
+1. **`content/embedPlayer.js` & `content/embedPlayer.css` (`https://www.youtube.com/embed/*`, `all_frames: true`):** Immediately exits on line 20 unless the query parameter `ytlive_player=1` is present AND `location.ancestorOrigins` (or `document.referrer`) is `https://live.youtube.com`. Normal third-party YouTube embeds are completely unaffected. Ads (`.ad-showing` / `.ad-interrupting`) and YouTube error screens pass through unmodified.
+2. **`content/ytLiveRedirectMain.js` (`https://www.youtube.com/*`):** Reads YouTube's `playerResponse` to detect whether the current watch page is an active, embeddable live stream (used for the first-time choice prompt and the opt-in live redirect). Site-wide maximum quality enforcement is disabled by default and runs no timers or quality API calls unless explicitly enabled by the user in Settings.
+3. **`content/liveChatBridge.js` (`https://www.youtube.com/live_chat*`, `all_frames: true`):** Immediately exits on line 23 unless the frame is embedded (`window.top !== window`), `embed_domain=live.youtube.com` is in the query string, AND `location.ancestorOrigins` (or `document.referrer`) is `https://live.youtube.com`. Normal YouTube Live Chat frames are completely unaffected. It checks whether YouTube's native support/product-picker button exists in the chat bar and, ONLY when the user explicitly clicks the Gift button on `live.youtube.com/watch`, clicks YouTube's native `$` product-picker and Gift membership item to open YouTube's own gifting dialog inside the chat iframe. It never reads or touches billing, payment, or checkout data.
+
+### First-Time Live Link Prompt
+- On a fresh install, clicking a YouTube live stream card or visiting a live watch URL on `www.youtube.com` shows a one-time dialog asking whether to watch on `live.youtube.com` or stay on `www.youtube.com`. No automatic redirection happens without the user opting in.
+
+### Reviewer Testing Steps
+1. Click the toolbar icon (or visit `https://live.youtube.com/` or click **Live** under **Home** on `https://www.youtube.com/`). Browse Live streams, filter/sort, open **Browse Games**, or search with `/`.
+2. Click any live stream card to open `https://live.youtube.com/watch?v=...` and verify the embedded player with custom controls, collapsible Live Chat, Similar Live sidebar, and channel info.
+3. (Signed-in YouTube session) Verify currently live subscribed channels populate in the left **Subscriptions** sidebar, and test **Subscribe**, **Like/Dislike**, and **Gift** (opens YouTube's native chat gifting panel when enabled on the stream).
+4. Open the **Settings** drawer (gear icon) to verify opt-in controls (Maximum quality is disabled by default, Display language, Show scrollbar, Region/Language defaults, Hidden items, and Extension integration toggles).
+5. Visit `https://www.youtube.com/` and click any live stream card to verify the one-time opt-in choice dialog.
 
 ---
 
 ## Asset Upload Checklist (`store-assets/`)
-- **Store icon (`128x128` PNG with alpha):** `store-assets/store-icon-128x128.png`
+- **Store icon (`128x128` PNG with alpha, `96x96` artwork + `16px` padding):** `store-assets/store-icon-128x128.png`
 - **Screenshots (`1280x800` opaque 24-bit PNG):**
   1. `store-assets/screenshot-1-browse-live.png`
   2. `store-assets/screenshot-2-watch-live.png`
@@ -68,10 +94,11 @@ Check: **"I certify that my data usage complies with the Chrome Web Store Develo
   5. `store-assets/screenshot-5-youtube-sidebar.png`
 - **Small promo tile (`440x280` opaque 24-bit PNG):** `store-assets/promo-small-440x280.png`
 - **Marquee promo tile (`1400x560` opaque 24-bit PNG):** `store-assets/promo-marquee-1400x560.png`
-- **Privacy Policy:** `https://mhykolcs.github.io/live-for-youtube/privacy/` (hosted from `docs/privacy/index.html` via GitHub Pages).
+- **Privacy Policy URL:** `https://mhykolcs.github.io/live-for-youtube/privacy/` (hosted from `docs/privacy/index.html` via GitHub Pages).
+- **Support URL:** `https://github.com/mhykolCS/live-for-youtube/issues`
 
-## Packaging the Upload ZIP (PowerShell)
-Zip only the contents of `extension/` (so `manifest.json` is at the root of the ZIP):
+## Packaging the Upload ZIP
+Zip only the contents of `extension/` (so `manifest.json` is at the root of the ZIP, using forward-slash entry paths):
 ```powershell
-Compress-Archive -Path extension\* -DestinationPath live-for-youtube-v1.0.0.zip -Force
+python -c "import os, zipfile; z=zipfile.ZipFile('live-for-youtube-v1.0.0.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'extension').replace(os.sep,'/')) for r,_,fs in os.walk('extension') for f in fs]; z.close()"
 ```
