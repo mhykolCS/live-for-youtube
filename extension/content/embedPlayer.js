@@ -2596,7 +2596,7 @@
     });
 
     window.addEventListener("message", (e) => {
-      if (e.origin !== LIVE_ORIGIN || !e.data || typeof e.data !== "object") return;
+      if (e.origin !== LIVE_ORIGIN || e.source !== window.parent || !e.data || typeof e.data !== "object") return;
       if (e.data.type === "YTLIVE_CHAT_STATE") {
         chatCollapsed = Boolean(e.data.collapsed);
         syncUi();

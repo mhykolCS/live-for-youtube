@@ -4113,16 +4113,17 @@ async function handleSettingsAction(actionEl) {
 }
 
 function renderVodCard(item) {
+  const safeUrl = safeExternalUrl(item.url) || "https://www.youtube.com/";
   const viewsLabel = item.viewsText ? localizeViewCount(item.viewsText) : "";
   const publishedLabel = item.publishedText ? localizePublishedTime(item.publishedText) : "";
   const metaParts = [viewsLabel, publishedLabel].filter(Boolean).join(" · ");
   return `
     <article class="vod-card">
-      <a class="vod-thumb-wrap" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title)}">
+      <a class="vod-thumb-wrap" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title)}">
         <img class="vod-thumb-img" src="${escapeHtml(item.thumbnail)}" alt="${escapeHtml(item.title)}" loading="lazy" referrerpolicy="no-referrer" />
         ${item.duration ? `<span class="vod-duration">${escapeHtml(item.duration)}</span>` : ""}
       </a>
-      <a class="vod-title" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</a>
+      <a class="vod-title" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</a>
       ${metaParts ? `<div class="vod-meta">${escapeHtml(metaParts)}</div>` : ""}
     </article>`;
 }
