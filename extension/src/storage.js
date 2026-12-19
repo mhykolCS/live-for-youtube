@@ -41,7 +41,8 @@ export const DEFAULT_PREFS = {
   qualityLockEnabled: false,
   maxQuality: "hd2160",
   watchChatCollapsed: false,
-  showScrollbar: false
+  showScrollbar: false,
+  theme: "dark" // dark | light
 };
 
 // In-memory short-TTL cache (resets when tab closes; zero disk bloat)

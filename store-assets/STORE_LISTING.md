@@ -17,7 +17,7 @@ Entertainment
 
 ## Description (Plain Text - Copy & Paste Directly Into CWS)
 ```text
-Turn live.youtube.com into a fast, dark-mode live stream directory and watch experience for YouTube™ with zero backend servers, zero API keys, and zero extra accounts.
+Turn live.youtube.com into a fast, dark and light mode live stream directory and watch experience for YouTube™ with zero backend servers, zero API keys, and zero extra accounts.
 
 FEATURES
 
@@ -27,7 +27,7 @@ FEATURES
 • Browse Live: Explore Top Live, Recommended Live, Subscribed, Gaming, Sports, News, Music, IRL, and Podcasts with region, language, category mix, and viewer sorting (High to Low, Low to High, or YouTube Order).
 • Hide 24/7 Loops & Unwanted Channels: Filter out 24/7 loop/radio streams in one click, or hide individual streams and channels from any card menu and manage them in Settings.
 • Browse Games Directory: Portrait 3:4 box-art directory of YouTube Gaming's top live games with instant title filtering and dedicated per-game live stream pages (/games/minecraft, /games/valorant, and more).
-• First-Time Control & Opt-In Playback Settings: The first time you open a YouTube live link, choose whether to watch live streams on live.youtube.com or stay on www.youtube.com. You can also optionally enable a maximum playback quality lock or toggle the page scrollbar in Settings.
+• First-Time Control, Themes & Opt-In Settings: The first time you open a YouTube live link, choose whether to watch live streams on live.youtube.com or stay on www.youtube.com. Switch between Dark and Light themes (including synced Live Chat), optionally enable a maximum playback quality lock, or toggle the page scrollbar in Settings.
 • Live Search & Clean URLs: Press / to search live-only streams, click any category or game tag on a card to jump straight in, and navigate freely with Browser Back and Forward.
 • Multi-Language Interface: Supports English, English (India), Japanese, Simplified Chinese, Traditional Chinese, and Hindi.
 • 100% Local & Lightweight: Uses your browser's existing YouTube session directly with zero background polling when closed and zero external servers.
@@ -39,7 +39,7 @@ Live for YouTube is an unofficial third-party browser extension and is not affil
 
 ## Japanese Localized Description (`ja` - Copy & Paste Directly Into CWS)
 ```text
-live.youtube.com を高速なダークモード対応の YouTube™ ライブ配信ディレクトリおよび視聴ページに変える拡張機能です。外部サーバー、API キー、追加アカウントは一切不要です。
+live.youtube.com を高速なダーク/ライトテーマ対応の YouTube™ ライブ配信ディレクトリおよび視聴ページに変える拡張機能です。外部サーバー、API キー、追加アカウントは一切不要です。
 
 主な機能
 
@@ -49,7 +49,7 @@ live.youtube.com を高速なダークモード対応の YouTube™ ライブ配
 • ライブを探す: 人気のライブ、おすすめのライブ、登録チャンネル、ゲーム、スポーツ、ニュース、音楽、雑談・IRL、ポッドキャストに対応。地域、配信言語、カテゴリ、視聴者数順 (多い順 / 少ない順 / YouTube 順) で整理できます。
 • 24時間ループ配信と非表示管理: 24時間ループ配信をワンクリックで除外できるほか、カードメニューから個別の配信やチャンネルを非表示にし、設定画面でいつでも管理できます。
 • ゲームを探す: YouTube Gaming で配信中の人気ゲームを縦長ボックスアートで一覧表示し、タイトル絞り込みやゲーム別のライブ配信ページ (/games/minecraft、/games/valorant など) にすぐ移動できます。
-• 初回選択ダイアログと任意設定: YouTube のライブ配信リンクを初めて開いたときに、live.youtube.com で視聴するか YouTube のまま視聴するかを選択できます。設定画面では最大画質の上限ロックやスクロールバー表示も任意で切り替え可能です。
+• 初回選択ダイアログ・テーマ・任意設定: YouTube のライブ配信リンクを初めて開いたときに、live.youtube.com で視聴するか YouTube のまま視聴するかを選択できます。設定画面ではダーク/ライトテーマの切り替え (ライブチャット連動)、最大画質の上限ロック、スクロールバー表示も任意で切り替え可能です。
 • ライブ限定検索と履歴操作: / キーですぐにライブ配信のみを検索でき、ブラウザの戻る/進むにも自然に対応します。
 • 多言語 UI: 日本語、英語、英語 (インド)、簡体字中国語、繁体字中国語、ヒンディー語に対応。
 • 100% ローカル動作・軽量設計: ブラウザの既存 YouTube セッションのみを使用し、閉じた状態でのバックグラウンド通信や外部サーバー送信は行いません。
@@ -68,7 +68,7 @@ Provides a dedicated live-stream browsing and watching experience for YouTube on
 
 ### Permission Justifications
 
-- **`storage`:** Stores user preferences (display language, region, stream language, sort order, sidebar state, scrollbar preference, 24/7 loop filter, opt-in live redirect choice, and opt-in maximum quality lock), user-hidden streams/channels, a local game-slug lookup cache, and short-lived local session/feed snapshots (`ytlive_session_v1`, `ytlive_home_cache_v1`, `ytlive_subs_cache_v1`) inside `chrome.storage.local`.
+- **`storage`:** Stores user preferences (theme, display language, region, stream language, sort order, sidebar state, scrollbar preference, 24/7 loop filter, opt-in live redirect choice, and opt-in maximum quality lock), user-hidden streams/channels, a local game-slug lookup cache, and short-lived local session/feed snapshots (`ytlive_session_v1`, `ytlive_home_cache_v1`, `ytlive_subs_cache_v1`) inside `chrome.storage.local`.
 - **`cookies`:** Reads YouTube's session cookies (`SAPISID`, `__Secure-3PAPISID`, and `__Secure-1PAPISID`) strictly in memory inside the local background service worker to compute the standard `SAPISIDHASH` authorization header for authenticated requests sent directly to `https://www.youtube.com/youtubei/v1/`. This supports reading signed-in live Subscriptions and watch metadata (`guide`, `browse`, `next`) as well as explicit user-initiated Watch page actions (`like/like`, `like/dislike`, `like/removelike`, `subscription/subscribe`, `subscription/unsubscribe`). Cookie values are never stored, logged, or transmitted anywhere outside `https://www.youtube.com`.
 - **`declarativeNetRequestWithHostAccess`:** Registers a single session rule scoped strictly to this extension's own `initiatorDomains` so extension-initiated requests to `https://www.youtube.com/youtubei/v1/` include the expected `Origin` and `Referer` headers.
 - **`host_permissions` (`https://www.youtube.com/*`, `https://live.youtube.com/*`):**
@@ -101,7 +101,7 @@ Provides a dedicated live-stream browsing and watching experience for YouTube on
 1. Click the toolbar icon (or visit `https://live.youtube.com/` or click **Live** under **Home** on `https://www.youtube.com/`). Browse Live streams, filter/sort, open **Browse Games**, or search with `/`.
 2. Click any live stream card to open `https://live.youtube.com/watch?v=...` and verify the embedded player with custom controls, collapsible Live Chat, Similar Live sidebar, and channel info.
 3. (Signed-in YouTube session) Verify currently live subscribed channels populate in the left **Subscriptions** sidebar, and test **Subscribe**, **Like/Dislike**, and **Gift** (opens YouTube's native chat gifting panel when enabled on the stream).
-4. Open the **Settings** drawer (gear icon) to verify opt-in controls (Maximum quality is disabled by default, Display language, Show scrollbar, Region/Language defaults, Hidden items, and Extension integration toggles).
+4. Open the **Settings** drawer (gear icon) to verify opt-in controls (Maximum quality is disabled by default, Dark/Light theme, Display language, Show scrollbar, Region/Language defaults, Hidden items, and Extension integration toggles).
 5. Visit `https://www.youtube.com/` and click any live stream card to verify the one-time opt-in choice dialog.
 
 ---
@@ -128,5 +128,5 @@ Provides a dedicated live-stream browsing and watching experience for YouTube on
 ## Packaging the Upload ZIP
 Zip only the contents of `extension/` (so `manifest.json` is at the root of the ZIP, using forward-slash entry paths):
 ```powershell
-python -c "import os, zipfile; z=zipfile.ZipFile('live-for-youtube-v1.0.0.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'extension').replace(os.sep,'/')) for r,_,fs in os.walk('extension') for f in fs]; z.close()"
+python -c "import os, zipfile; z=zipfile.ZipFile('live-for-youtube-v1.1.0.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'extension').replace(os.sep,'/')) for r,_,fs in os.walk('extension') for f in fs]; z.close()"
 ```

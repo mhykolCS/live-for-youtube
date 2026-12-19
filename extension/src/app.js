@@ -77,6 +77,16 @@ import {
   setLocalePreference,
   t
 } from "./i18n.js";
+import {
+  closeCustomSelect,
+  consumeSuppressedBackdropClick,
+  handleCustomSelectKeydown,
+  initCustomSelects,
+  isCustomSelectOpen,
+  isCustomSelectOpenIn,
+  renderCustomSelect,
+  updateCustomSelectOptionLabel
+} from "./customSelect.js";
 
 // ---------------------------------------------------------------------------
 // Application State
@@ -213,6 +223,7 @@ function bindDomRefs() {
     settingsBackdrop: document.getElementById("settingsBackdrop"),
     settingsDrawer: document.getElementById("settingsDrawer"),
     cardContextMenu: document.getElementById("cardContextMenu"),
+    selectMenu: document.getElementById("selectMenu"),
     toastContainer: document.getElementById("toastContainer")
   });
 }
@@ -289,6 +300,33 @@ function applyStaticTranslations() {
   }
   for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
     node.setAttribute("aria-label", t(node.dataset.i18nAriaLabel));
+  }
+}
+
+function normalizeTheme(theme) {
+  return theme === "light" ? "light" : "dark";
+}
+
+function applyTheme(theme) {
+  const resolved = normalizeTheme(theme);
+  if (document.documentElement) {
+    document.documentElement.dataset.theme = resolved;
+  }
+}
+
+function syncWatchChatTheme(theme) {
+  if (state.activeTab !== "watch" || !el.mainContent) return;
+  const chatIframe = el.mainContent.querySelector(".watch-chat-iframe");
+  if (!chatIframe || !chatIframe.src) return;
+  try {
+    const url = new URL(chatIframe.src);
+    const expected = normalizeTheme(theme) === "light" ? "0" : "1";
+    if (url.searchParams.get("dark_theme") !== expected) {
+      url.searchParams.set("dark_theme", expected);
+      chatIframe.src = url.toString();
+    }
+  } catch {
+    // Ignore malformed iframe URLs.
   }
 }
 
@@ -2779,12 +2817,14 @@ function renderRegionSelect() {
   return `
     <label class="control-group">
       <span>${escapeHtml(t("controls.region"))}</span>
-      <select id="regionSelect" class="select-input">
-        ${REGION_OPTIONS.map((opt) => {
-          const label = getRegionLabel(opt.code, opt.label, { detectedGl });
-          return `<option value="${escapeHtml(opt.code)}" ${current === opt.code ? "selected" : ""}>${escapeHtml(label)}</option>`;
-        }).join("")}
-      </select>
+      ${renderCustomSelect({
+        id: "regionSelect",
+        value: current,
+        options: REGION_OPTIONS.map((opt) => ({
+          value: opt.code,
+          label: getRegionLabel(opt.code, opt.label, { detectedGl })
+        }))
+      })}
     </label>`;
 }
 
@@ -2793,12 +2833,14 @@ function renderLanguageSelect() {
   return `
     <label class="control-group">
       <span>${escapeHtml(t("controls.language"))}</span>
-      <select id="languageSelect" class="select-input">
-        ${LANGUAGE_OPTIONS.map(
-          (opt) =>
-            `<option value="${escapeHtml(opt.code)}" ${current === opt.code ? "selected" : ""}>${escapeHtml(getLanguageFilterLabel(opt.code, opt.label))}</option>`
-        ).join("")}
-      </select>
+      ${renderCustomSelect({
+        id: "languageSelect",
+        value: current,
+        options: LANGUAGE_OPTIONS.map((opt) => ({
+          value: opt.code,
+          label: getLanguageFilterLabel(opt.code, opt.label)
+        }))
+      })}
     </label>`;
 }
 
@@ -2807,11 +2849,15 @@ function renderTopLiveMixSelect() {
   return `
     <label class="control-group">
       <span>${escapeHtml(t("controls.show"))}</span>
-      <select id="topLiveMixSelect" class="select-input">
-        <option value="all" ${current === "all" ? "selected" : ""}>${escapeHtml(t("mix.all"))}</option>
-        <option value="non_gaming" ${current === "non_gaming" ? "selected" : ""}>${escapeHtml(t("mix.nonGaming"))}</option>
-        <option value="gaming" ${current === "gaming" ? "selected" : ""}>${escapeHtml(t("mix.gaming"))}</option>
-      </select>
+      ${renderCustomSelect({
+        id: "topLiveMixSelect",
+        value: current,
+        options: [
+          { value: "all", label: t("mix.all") },
+          { value: "non_gaming", label: t("mix.nonGaming") },
+          { value: "gaming", label: t("mix.gaming") }
+        ]
+      })}
     </label>`;
 }
 
@@ -2819,11 +2865,18 @@ function renderSortSelect(currentSort, { includeRelevance = false } = {}) {
   return `
     <label class="control-group">
       <span>${escapeHtml(t("controls.sortBy"))}</span>
-      <select id="sortSelect" class="select-input">
-        <option value="viewers_desc" ${currentSort === "viewers_desc" ? "selected" : ""}>${escapeHtml(t("sort.viewersDesc"))}</option>
-        <option value="viewers_asc" ${currentSort === "viewers_asc" ? "selected" : ""}>${escapeHtml(t("sort.viewersAsc"))}</option>
-        <option value="youtube_order" ${currentSort === "youtube_order" ? "selected" : ""}>${escapeHtml(includeRelevance ? t("sort.youtubeRelevance") : t("sort.youtubeOrder"))}</option>
-      </select>
+      ${renderCustomSelect({
+        id: "sortSelect",
+        value: currentSort,
+        options: [
+          { value: "viewers_desc", label: t("sort.viewersDesc") },
+          { value: "viewers_asc", label: t("sort.viewersAsc") },
+          {
+            value: "youtube_order",
+            label: includeRelevance ? t("sort.youtubeRelevance") : t("sort.youtubeOrder")
+          }
+        ]
+      })}
     </label>`;
 }
 
@@ -2908,7 +2961,7 @@ function renderBrowseLiveView({ reconcile = false } = {}) {
     const existingRoot = el.mainContent.querySelector(".browse-view-root");
     const existingGrid = existingRoot?.querySelector(".stream-grid");
     if (existingRoot && existingGrid && existingRoot.dataset.shelf === state.activeShelfId) {
-      if (state.openMenuVideoId) {
+      if (state.openMenuVideoId || isCustomSelectOpenIn(el.mainContent)) {
         state.pendingBrowseReconcile = true;
         return;
       }
@@ -2933,12 +2986,9 @@ function renderBrowseLiveView({ reconcile = false } = {}) {
             : t("controls.hide247");
       }
 
-      const autoOpt = existingRoot.querySelector('#regionSelect option[value="AUTO"]');
-      if (autoOpt) {
-        const detectedGl = getDetectedGl();
-        const autoLabel = getRegionLabel("AUTO", "My Region", { detectedGl });
-        if (autoOpt.textContent !== autoLabel) autoOpt.textContent = autoLabel;
-      }
+      const detectedGl = getDetectedGl();
+      const autoLabel = getRegionLabel("AUTO", "My Region", { detectedGl });
+      updateCustomSelectOptionLabel("regionSelect", "AUTO", autoLabel);
 
       const currentNodes = Array.from(existingGrid.children);
       for (let i = 0; i < visibleStreams.length; i++) {
@@ -3177,10 +3227,14 @@ function renderBrowseGamesView({ filterOnly = false } = {}) {
         ${renderLanguageSelect()}
         <label class="control-group">
           <span>${escapeHtml(t("controls.sortBy"))}</span>
-          <select id="gameSortSelect" class="select-input">
-            <option value="viewers_desc" ${view.gameSortBy !== "alpha" ? "selected" : ""}>${escapeHtml(t("sort.viewersDesc"))}</option>
-            <option value="alpha" ${view.gameSortBy === "alpha" ? "selected" : ""}>${escapeHtml(t("sort.nameAsc"))}</option>
-          </select>
+          ${renderCustomSelect({
+            id: "gameSortSelect",
+            value: view.gameSortBy === "alpha" ? "alpha" : "viewers_desc",
+            options: [
+              { value: "viewers_desc", label: t("sort.viewersDesc") },
+              { value: "alpha", label: t("sort.nameAsc") }
+            ]
+          })}
         </label>
       </div>
     </div>
@@ -3398,6 +3452,7 @@ function openCardMenu(videoId, triggerBtn) {
   }
 
   closeCardMenu();
+  closeCustomSelect();
   const stream = findStreamByVideoId(videoId);
   if (!stream) return;
 
@@ -3562,23 +3617,22 @@ function renderSettingsBrowsingTab() {
   const prefs = state.prefs || DEFAULT_PREFS;
   const detectedGl = getDetectedGl();
 
+  const currentTheme = normalizeTheme(prefs.theme);
   const localePref = VALID_LOCALE_PREFS.has(prefs.locale) ? prefs.locale : DEFAULT_PREFS.locale;
-  const displayLocaleOptionsHtml = getDisplayLocaleOptions()
-    .map(
-      (opt) =>
-        `<option value="${escapeHtml(opt.code)}" ${localePref === opt.code ? "selected" : ""}>${escapeHtml(opt.label)}</option>`
-    )
-    .join("");
+  const displayLocaleOptions = getDisplayLocaleOptions().map((opt) => ({
+    value: opt.code,
+    label: opt.label
+  }));
 
-  const regionOptionsHtml = REGION_OPTIONS.map((opt) => {
-    const label = getRegionLabel(opt.code, opt.label, { detectedGl });
-    return `<option value="${escapeHtml(opt.code)}" ${prefs.region === opt.code ? "selected" : ""}>${escapeHtml(label)}</option>`;
-  }).join("");
+  const regionOptions = REGION_OPTIONS.map((opt) => ({
+    value: opt.code,
+    label: getRegionLabel(opt.code, opt.label, { detectedGl })
+  }));
 
-  const languageOptionsHtml = LANGUAGE_OPTIONS.map(
-    (opt) =>
-      `<option value="${escapeHtml(opt.code)}" ${prefs.language === opt.code ? "selected" : ""}>${escapeHtml(getLanguageFilterLabel(opt.code, opt.label))}</option>`
-  ).join("");
+  const languageOptions = LANGUAGE_OPTIONS.map((opt) => ({
+    value: opt.code,
+    label: getLanguageFilterLabel(opt.code, opt.label)
+  }));
 
   const qualityLocked = Boolean(prefs.qualityLockEnabled);
   const maxQIdx = getMaxQualityStepIndex(prefs.maxQuality || DEFAULT_PREFS.maxQuality);
@@ -3638,10 +3692,46 @@ function renderSettingsBrowsingTab() {
       </div>
       <div class="settings-card">
         <div class="settings-row">
+          <span class="settings-label" id="settingsThemeLabel">${escapeHtml(t("settings.theme"))}</span>
+          <div class="settings-segmented" role="radiogroup" aria-labelledby="settingsThemeLabel">
+            <button
+              type="button"
+              class="settings-segmented-btn ${currentTheme === "dark" ? "active" : ""}"
+              role="radio"
+              aria-checked="${currentTheme === "dark" ? "true" : "false"}"
+              data-settings-action="set-theme"
+              data-theme="dark"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M16.2 12.6A6.5 6.5 0 0 1 7.4 3.8a6.75 6.75 0 1 0 8.8 8.8Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>${escapeHtml(t("settings.themeDark"))}</span>
+            </button>
+            <button
+              type="button"
+              class="settings-segmented-btn ${currentTheme === "light" ? "active" : ""}"
+              role="radio"
+              aria-checked="${currentTheme === "light" ? "true" : "false"}"
+              data-settings-action="set-theme"
+              data-theme="light"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="10" cy="10" r="3.2" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M10 2.75v1.5M10 15.75v1.5M2.75 10h1.5M15.75 10h1.5M4.87 4.87l1.06 1.06M14.07 14.07l1.06 1.06M15.13 4.87l-1.06 1.06M5.93 14.07l-1.06 1.06" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+              <span>${escapeHtml(t("settings.themeLight"))}</span>
+            </button>
+          </div>
+        </div>
+        <div class="settings-row">
           <label class="settings-label" for="settingsLocaleSelect">${escapeHtml(t("settings.displayLanguage"))}</label>
-          <select id="settingsLocaleSelect" class="select-input settings-select" data-settings-pref="locale">
-            ${displayLocaleOptionsHtml}
-          </select>
+          ${renderCustomSelect({
+            id: "settingsLocaleSelect",
+            value: localePref,
+            className: "settings-select",
+            attrs: { "data-settings-pref": "locale" },
+            options: displayLocaleOptions
+          })}
         </div>
         <div class="settings-row">
           <span class="settings-label">${escapeHtml(t("settings.showScrollbar"))}</span>
@@ -3657,23 +3747,37 @@ function renderSettingsBrowsingTab() {
       <div class="settings-card">
         <div class="settings-row">
           <label class="settings-label" for="settingsRegionSelect">${escapeHtml(t("controls.region"))}</label>
-          <select id="settingsRegionSelect" class="select-input settings-select" data-settings-pref="region">
-            ${regionOptionsHtml}
-          </select>
+          ${renderCustomSelect({
+            id: "settingsRegionSelect",
+            value: prefs.region || DEFAULT_PREFS.region,
+            className: "settings-select",
+            attrs: { "data-settings-pref": "region" },
+            options: regionOptions
+          })}
         </div>
         <div class="settings-row">
           <label class="settings-label" for="settingsLanguageSelect">${escapeHtml(t("settings.streamLanguage"))}</label>
-          <select id="settingsLanguageSelect" class="select-input settings-select" data-settings-pref="language">
-            ${languageOptionsHtml}
-          </select>
+          ${renderCustomSelect({
+            id: "settingsLanguageSelect",
+            value: prefs.language || DEFAULT_PREFS.language,
+            className: "settings-select",
+            attrs: { "data-settings-pref": "language" },
+            options: languageOptions
+          })}
         </div>
         <div class="settings-row">
           <label class="settings-label" for="settingsTopLiveMixSelect">${escapeHtml(t("settings.topLiveMix"))}</label>
-          <select id="settingsTopLiveMixSelect" class="select-input settings-select" data-settings-pref="topLiveMix">
-            <option value="all" ${prefs.topLiveMix === "all" ? "selected" : ""}>${escapeHtml(t("mix.all"))}</option>
-            <option value="non_gaming" ${prefs.topLiveMix === "non_gaming" ? "selected" : ""}>${escapeHtml(t("mix.nonGaming"))}</option>
-            <option value="gaming" ${prefs.topLiveMix === "gaming" ? "selected" : ""}>${escapeHtml(t("mix.gaming"))}</option>
-          </select>
+          ${renderCustomSelect({
+            id: "settingsTopLiveMixSelect",
+            value: prefs.topLiveMix || DEFAULT_PREFS.topLiveMix,
+            className: "settings-select",
+            attrs: { "data-settings-pref": "topLiveMix" },
+            options: [
+              { value: "all", label: t("mix.all") },
+              { value: "non_gaming", label: t("mix.nonGaming") },
+              { value: "gaming", label: t("mix.gaming") }
+            ]
+          })}
         </div>
       </div>
     </div>
@@ -3685,18 +3789,30 @@ function renderSettingsBrowsingTab() {
       <div class="settings-card">
         <div class="settings-row">
           <label class="settings-label" for="settingsSortSelect">${escapeHtml(t("settings.streamSort"))}</label>
-          <select id="settingsSortSelect" class="select-input settings-select" data-settings-pref="sortBy">
-            <option value="viewers_desc" ${prefs.sortBy === "viewers_desc" ? "selected" : ""}>${escapeHtml(t("sort.viewersDesc"))}</option>
-            <option value="viewers_asc" ${prefs.sortBy === "viewers_asc" ? "selected" : ""}>${escapeHtml(t("sort.viewersAsc"))}</option>
-            <option value="youtube_order" ${prefs.sortBy === "youtube_order" ? "selected" : ""}>${escapeHtml(t("sort.youtubeOrder"))}</option>
-          </select>
+          ${renderCustomSelect({
+            id: "settingsSortSelect",
+            value: prefs.sortBy || DEFAULT_PREFS.sortBy,
+            className: "settings-select",
+            attrs: { "data-settings-pref": "sortBy" },
+            options: [
+              { value: "viewers_desc", label: t("sort.viewersDesc") },
+              { value: "viewers_asc", label: t("sort.viewersAsc") },
+              { value: "youtube_order", label: t("sort.youtubeOrder") }
+            ]
+          })}
         </div>
         <div class="settings-row">
           <label class="settings-label" for="settingsGameSortSelect">${escapeHtml(t("settings.gamesSort"))}</label>
-          <select id="settingsGameSortSelect" class="select-input settings-select" data-settings-pref="gameSortBy">
-            <option value="viewers_desc" ${prefs.gameSortBy !== "alpha" ? "selected" : ""}>${escapeHtml(t("sort.viewersDesc"))}</option>
-            <option value="alpha" ${prefs.gameSortBy === "alpha" ? "selected" : ""}>${escapeHtml(t("sort.nameAsc"))}</option>
-          </select>
+          ${renderCustomSelect({
+            id: "settingsGameSortSelect",
+            value: prefs.gameSortBy === "alpha" ? "alpha" : "viewers_desc",
+            className: "settings-select",
+            attrs: { "data-settings-pref": "gameSortBy" },
+            options: [
+              { value: "viewers_desc", label: t("sort.viewersDesc") },
+              { value: "alpha", label: t("sort.nameAsc") }
+            ]
+          })}
         </div>
         <div class="settings-row">
           <span class="settings-label">${escapeHtml(t("controls.hide247"))}</span>
@@ -3861,6 +3977,9 @@ function renderSettingsExtensionTab() {
 
 function renderSettingsDrawer() {
   if (!state.settingsOpen) return;
+  if (isCustomSelectOpenIn(el.settingsDrawer)) {
+    closeCustomSelect({ silent: true });
+  }
 
   const totalHidden = state.hiddenChannels.length + state.hiddenStreams.length;
   const activeTab = state.settingsTab;
@@ -3921,6 +4040,7 @@ function renderSettingsDrawer() {
 
 function openSettingsDrawer(tab = state.settingsTab) {
   closeCardMenu();
+  closeCustomSelect();
   state.settingsOpen = true;
   state.settingsTab = tab || "browsing";
   el.settingsBtn.classList.add("active");
@@ -3932,6 +4052,7 @@ function openSettingsDrawer(tab = state.settingsTab) {
 
 function closeSettingsDrawer({ restoreFocus = false } = {}) {
   if (!state.settingsOpen) return;
+  closeCustomSelect();
   state.settingsOpen = false;
   el.settingsBtn.classList.remove("active");
   el.settingsBtn.setAttribute("aria-expanded", "false");
@@ -4006,6 +4127,7 @@ async function handleSettingsPrefChange(target) {
       redirectPromptAnswered: true
     });
   } else if (key === "locale") {
+    const hadFocus = document.activeElement === target;
     const nextLocale = VALID_LOCALE_PREFS.has(target.value) ? target.value : DEFAULT_PREFS.locale;
     const savePromise = persistPrefsPatch({ locale: nextLocale });
     setLocalePreference(nextLocale);
@@ -4014,6 +4136,9 @@ async function handleSettingsPrefChange(target) {
     renderSidebar();
     renderMain();
     renderSettingsDrawer();
+    if (hadFocus && state.settingsOpen) {
+      el.settingsDrawer.querySelector("#settingsLocaleSelect")?.focus({ preventScroll: true });
+    }
     syncWatchPlayerLocale(getLocale());
     await savePromise;
   } else if (key === "maxQuality") {
@@ -4028,6 +4153,21 @@ async function handleSettingsAction(actionEl) {
   const action = actionEl.dataset.settingsAction;
   if (action === "close") {
     closeSettingsDrawer({ restoreFocus: true });
+  } else if (action === "set-theme") {
+    const nextTheme = normalizeTheme(actionEl.dataset.theme);
+    if (normalizeTheme(state.prefs?.theme) !== nextTheme) {
+      const hadFocus = document.activeElement === actionEl;
+      applyTheme(nextTheme);
+      syncWatchChatTheme(nextTheme);
+      const savePromise = persistPrefsPatch({ theme: nextTheme });
+      renderSettingsDrawer();
+      if (hadFocus) {
+        el.settingsDrawer
+          .querySelector(`[data-settings-action="set-theme"][data-theme="${nextTheme}"]`)
+          ?.focus();
+      }
+      await savePromise;
+    }
   } else if (action === "toggle-quality-lock") {
     const nextEnabled = !state.prefs?.qualityLockEnabled;
     const code = state.prefs?.maxQuality || DEFAULT_PREFS.maxQuality;
@@ -4049,6 +4189,8 @@ async function handleSettingsAction(actionEl) {
     const savePromise = persistPrefsReset();
     setLocalePreference(state.prefs.locale);
     applyStaticTranslations();
+    applyTheme(state.prefs.theme);
+    syncWatchChatTheme(state.prefs.theme);
     applyScrollbarState(state.prefs.showScrollbar);
     syncViewState();
     syncRouteToHistory({ replace: true });
@@ -4822,7 +4964,8 @@ function renderWatchView() {
     ? state.prefs?.maxQuality || DEFAULT_PREFS.maxQuality
     : "off";
   const embedSrc = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&playsinline=1&controls=0&disablekb=1&iv_load_policy=3&ytlive_player=1&ytlive_maxq=${encodeURIComponent(maxQ)}&ytlive_locale=${encodeURIComponent(getLocale())}`;
-  const chatSrc = `https://www.youtube.com/live_chat?v=${encodeURIComponent(videoId)}&embed_domain=live.youtube.com&dark_theme=1`;
+  const darkThemeParam = normalizeTheme(state.prefs?.theme) === "light" ? "0" : "1";
+  const chatSrc = `https://www.youtube.com/live_chat?v=${encodeURIComponent(videoId)}&embed_domain=live.youtube.com&dark_theme=${darkThemeParam}`;
   const embedDisabled = !state.watchLoading && s.playableInEmbed === false;
   const chatUnavailable = !state.watchLoading && s.hasLiveChat === false;
 
@@ -5129,6 +5272,9 @@ function syncSidebarWatchingHighlight() {
 function renderMain({ reconcile = false } = {}) {
   if (!reconcile) {
     closeCardMenu();
+    if (isCustomSelectOpenIn(el.mainContent)) {
+      closeCustomSelect({ silent: true });
+    }
   }
   updateNavActive();
   el.mainContent.classList.toggle("is-watch", state.activeTab === "watch");
@@ -5190,6 +5336,7 @@ async function switchTab(tab, { updateHistory = true, replace = false } = {}) {
 
 async function applyRoute(route, { updateHistory = false, replace = false } = {}) {
   closeCardMenu();
+  closeCustomSelect();
   el.mainContent.scrollTop = 0;
 
   if (!route || route.tab === "browse") {
@@ -5389,7 +5536,7 @@ async function handleGlobalRefresh() {
 async function refreshStaleTab() {
   if (document.visibilityState !== "visible") return;
   if (!state.lastRefreshedAt || Date.now() - state.lastRefreshedAt < STALE_TAB_MS) return;
-  if (isAnyViewBusy() || state.settingsOpen || state.openMenuVideoId) return;
+  if (isAnyViewBusy() || state.settingsOpen || state.openMenuVideoId || isCustomSelectOpen()) return;
 
   state.autoRefreshing = true;
   state.lastRefreshedAt = Date.now();
@@ -5410,6 +5557,22 @@ async function refreshStaleTab() {
 }
 
 function wireEvents() {
+  initCustomSelects({
+    menuEl: el.selectMenu,
+    mainContentEl: el.mainContent,
+    settingsDrawerEl: el.settingsDrawer,
+    settingsBackdropEl: el.settingsBackdrop,
+    onOpen: () => {
+      closeCardMenu();
+    },
+    onClose: () => {
+      if (state.pendingBrowseReconcile && state.activeTab === "browse" && !state.openMenuVideoId) {
+        state.pendingBrowseReconcile = false;
+        renderBrowseLiveView({ reconcile: true });
+      }
+    }
+  });
+
   el.brandBtn.addEventListener("click", () => {
     state.activeShelfId = "all";
     el.searchInput.value = "";
@@ -5502,6 +5665,7 @@ function wireEvents() {
 
   el.settingsBackdrop.addEventListener("click", (e) => {
     if (e.target === el.settingsBackdrop) {
+      if (consumeSuppressedBackdropClick()) return;
       closeSettingsDrawer({ restoreFocus: true });
     }
   });
@@ -5591,8 +5755,12 @@ function wireEvents() {
     toggleSidebar();
   });
 
-  // Keyboard shortcuts: Escape for drawer/card menu, Arrows for card menu, / for search
+  // Keyboard shortcuts: Escape for dropdown/drawer/card menu, Arrows for dropdown/card menu, / for search
   document.addEventListener("keydown", (e) => {
+    if (handleCustomSelectKeydown(e)) {
+      return;
+    }
+
     if (state.settingsOpen) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -5646,6 +5814,7 @@ function wireEvents() {
       document.activeElement?.tagName !== "INPUT" &&
       document.activeElement?.tagName !== "TEXTAREA" &&
       document.activeElement?.tagName !== "SELECT" &&
+      !document.activeElement?.matches?.("[data-custom-select]") &&
       !document.activeElement?.isContentEditable
     ) {
       const k = e.key.toLowerCase();
@@ -5764,6 +5933,7 @@ function wireEvents() {
           const prevMaxQ = prevPrefs.maxQuality;
           const prevQualityLocked = Boolean(prevPrefs.qualityLockEnabled);
           const localeChanged = prevPrefs.locale !== nextPrefs.locale;
+          const themeChanged = normalizeTheme(prevPrefs.theme) !== normalizeTheme(nextPrefs.theme);
           const showScrollbarChanged =
             Boolean(prevPrefs.showScrollbar) !== Boolean(nextPrefs.showScrollbar);
           const changedKeys = Object.keys(nextPrefs).filter(
@@ -5775,6 +5945,10 @@ function wireEvents() {
             applyStaticTranslations();
             updateDocumentTitle();
             syncWatchPlayerLocale(getLocale());
+          }
+          if (themeChanged) {
+            applyTheme(nextPrefs.theme);
+            syncWatchChatTheme(nextPrefs.theme);
           }
           if (showScrollbarChanged) {
             applyScrollbarState(nextPrefs.showScrollbar);
@@ -5793,7 +5967,10 @@ function wireEvents() {
             }
           } else if (changedKeys.length === 1 && changedKeys[0] === "sidebarCollapsed") {
             applySidebarCollapsedState(nextPrefs.sidebarCollapsed);
-          } else if (changedKeys.length === 1 && changedKeys[0] === "showScrollbar") {
+          } else if (
+            changedKeys.length === 1 &&
+            (changedKeys[0] === "showScrollbar" || changedKeys[0] === "theme")
+          ) {
             if (state.settingsOpen) renderSettingsDrawer();
           } else {
             if (
@@ -5968,26 +6145,44 @@ function wireEvents() {
   });
 
   el.mainContent.addEventListener("change", async (e) => {
-    if (e.target.id === "sortSelect") {
+    const targetId = e.target.id;
+    const wasFocused = document.activeElement === e.target;
+    const restoreMainControlFocus = () => {
+      if (
+        wasFocused &&
+        !state.settingsOpen &&
+        targetId &&
+        (!document.activeElement ||
+          document.activeElement === document.body ||
+          document.activeElement === el.mainContent)
+      ) {
+        document.getElementById(targetId)?.focus({ preventScroll: true });
+      }
+    };
+
+    if (targetId === "sortSelect") {
       state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
       setViewOverride("sortBy", e.target.value);
       syncRouteToHistory({ replace: true });
       renderMain();
-    } else if (e.target.id === "hide247Checkbox") {
+      restoreMainControlFocus();
+    } else if (targetId === "hide247Checkbox") {
       state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
       setViewOverride("hide247", Boolean(e.target.checked));
       syncRouteToHistory({ replace: true });
       renderMain();
-    } else if (e.target.id === "gameSortSelect") {
+    } else if (targetId === "gameSortSelect") {
       setViewOverride("gameSortBy", e.target.value);
       syncRouteToHistory({ replace: true });
       renderMain();
-    } else if (e.target.id === "topLiveMixSelect") {
+      restoreMainControlFocus();
+    } else if (targetId === "topLiveMixSelect") {
       state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
       setViewOverride("topLiveMix", e.target.value);
       syncRouteToHistory({ replace: true });
       renderMain();
-    } else if (e.target.id === "regionSelect") {
+      restoreMainControlFocus();
+    } else if (targetId === "regionSelect") {
       state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
       const prevView = getCurrentViewState();
       const prevScope = getFetchScopeKey(prevView.region, prevView.language);
@@ -6000,7 +6195,8 @@ function wireEvents() {
       } else {
         renderMain();
       }
-    } else if (e.target.id === "languageSelect") {
+      restoreMainControlFocus();
+    } else if (targetId === "languageSelect") {
       state.streamRenderLimit = INITIAL_STREAM_RENDER_LIMIT;
       const prevView = getCurrentViewState();
       const prevScope = getFetchScopeKey(prevView.region, prevView.language);
@@ -6013,6 +6209,7 @@ function wireEvents() {
       } else {
         renderMain();
       }
+      restoreMainControlFocus();
     }
   });
 
@@ -6065,6 +6262,7 @@ export async function bootApp({ initialStorage = null, storagePromise = null } =
   state.prefs = initial.prefs;
   setLocalePreference(initial.prefs.locale);
   applyStaticTranslations();
+  applyTheme(initial.prefs.theme);
   applyScrollbarState(initial.prefs.showScrollbar);
 
   const navType = getNavigationType();

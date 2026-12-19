@@ -213,7 +213,7 @@ html[dark] .ytlive-mini-guide-title {
 
 .ytlive-choice-dialog {
   width: min(400px, 100%);
-  background: #141418;
+  background: #1a1a1b;
   color: #f1f1f1;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
@@ -269,10 +269,9 @@ html[dark] .ytlive-mini-guide-title {
   color: #ffffff;
 }
 
-.ytlive-choice-close:focus-visible,
-.ytlive-choice-btn:focus-visible {
-  outline: 2px solid #ff1f40;
-  outline-offset: 2px;
+.ytlive-choice-backdrop :focus,
+.ytlive-choice-backdrop :focus-visible {
+  outline: none;
 }
 
 .ytlive-choice-title {
@@ -318,12 +317,48 @@ html[dark] .ytlive-mini-guide-title {
 }
 
 .ytlive-choice-btn-secondary {
-  background: #1f1f26;
+  background: #272728;
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f1f1f1;
 }
 
 .ytlive-choice-btn-secondary:hover {
-  background: #282832;
+  background: #303031;
   border-color: rgba(255, 255, 255, 0.24);
+}
+
+.ytlive-choice-backdrop[data-theme="light"] {
+  background: rgba(15, 15, 16, 0.36);
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-dialog {
+  background: #ffffff;
+  color: #0f0f0f;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.18);
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-brand,
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-close {
+  color: #58585c;
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-close:hover {
+  background: rgba(0, 0, 0, 0.075);
+  color: #0f0f0f;
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-title {
+  color: #0f0f0f;
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-btn-secondary {
+  background: #f2f2f4;
+  border-color: rgba(0, 0, 0, 0.14);
+  color: #0f0f0f;
+}
+
+.ytlive-choice-backdrop[data-theme="light"] .ytlive-choice-btn-secondary:hover {
+  background: #e5e5e8;
+  border-color: rgba(0, 0, 0, 0.22);
 }

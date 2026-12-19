@@ -11,7 +11,7 @@ html.ytlive-custom-player body {
   width: 100% !important;
   height: 100% !important;
   overflow: hidden !important;
-  background: #070709 !important;
+  background: #0a0a0b !important;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -153,11 +153,6 @@ html.ytlive-custom-player .ytp-caption-window-bottom {
 
 .ytlp-unmute-btn:active {
   transform: scale(0.96);
-}
-
-.ytlp-unmute-btn:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.78);
-  outline-offset: 2px;
 }
 
 .ytlp-unmute-btn svg {
@@ -485,9 +480,9 @@ html.ytlive-custom-player .ytp-caption-window-bottom {
   background-color: rgba(255, 255, 255, 0.22);
 }
 
-.ytlp-btn:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.78);
-  outline-offset: -2px;
+#ytlivePlayerOverlay :focus,
+#ytlivePlayerOverlay :focus-visible {
+  outline: none;
 }
 
 .ytlp-btn.is-hidden {
@@ -770,7 +765,7 @@ html.ytlive-custom-player .ytp-caption-window-bottom {
   scrollbar-width: none;
   padding: 8px;
   border-radius: 14px;
-  background: rgba(18, 18, 22, 0.84);
+  background: rgba(24, 24, 25, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
   backdrop-filter: blur(22px);
@@ -866,7 +861,7 @@ html.ytlive-custom-player .ytp-caption-window-bottom {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #c2c2cc;
+  color: #c5c5c6;
   font-size: 12.5px;
   min-width: 0;
   max-width: 145px;

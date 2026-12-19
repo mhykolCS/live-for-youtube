@@ -159,6 +159,7 @@
   let qualityLockEnabled = false;
   let maxQuality = "hd2160";
   let localePref = "auto";
+  let themePref = "dark";
   let prefsLoaded = false;
   let pendingWatchStatus = null;
   let lastRedirectedKey = "";
@@ -362,6 +363,7 @@
     const backdrop = document.createElement("div");
     backdrop.id = CHOICE_MODAL_ID;
     backdrop.className = "ytlive-choice-backdrop";
+    backdrop.dataset.theme = themePref;
     backdrop.setAttribute("lang", resolveSidebarLocale(localePref));
     backdrop.setAttribute("role", "presentation");
 
@@ -966,6 +968,7 @@
       qualityLockEnabled = prefs?.qualityLockEnabled === true;
       maxQuality = typeof prefs?.maxQuality === "string" && prefs.maxQuality ? prefs.maxQuality : "hd2160";
       localePref = typeof prefs?.locale === "string" && prefs.locale ? prefs.locale : "auto";
+      themePref = prefs?.theme === "light" ? "light" : "dark";
     } catch {
       showSidebarButton = true;
       redirectYoutubeLive = false;
@@ -973,6 +976,7 @@
       qualityLockEnabled = false;
       maxQuality = "hd2160";
       localePref = "auto";
+      themePref = "dark";
     }
     prefsLoaded = true;
     syncSidebarButtons();
@@ -1000,6 +1004,11 @@
       }
       const prevLocalePref = localePref;
       localePref = typeof nextPrefs.locale === "string" && nextPrefs.locale ? nextPrefs.locale : "auto";
+      themePref = nextPrefs.theme === "light" ? "light" : "dark";
+      const openChoiceModal = document.getElementById(CHOICE_MODAL_ID);
+      if (openChoiceModal) {
+        openChoiceModal.dataset.theme = themePref;
+      }
       const nextQualityEnabled = nextPrefs.qualityLockEnabled === true;
       const nextMaxQ =
         typeof nextPrefs.maxQuality === "string" && nextPrefs.maxQuality ? nextPrefs.maxQuality : "hd2160";

@@ -162,10 +162,20 @@
     })
     .catch(() => "");
 
+  let earlyTheme = "dark";
   const storagePromise =
     chrome?.storage?.local?.get
       ? chrome.storage.local.get(INITIAL_STORAGE_KEYS).catch(() => ({}))
       : Promise.resolve({});
+
+  storagePromise.then((data) => {
+    if (data?.ytlive_prefs_v1?.theme === "light") {
+      earlyTheme = "light";
+      if (document.documentElement) {
+        document.documentElement.dataset.theme = "light";
+      }
+    }
+  });
 
   const appModulePromise = import(chrome.runtime.getURL("src/app.js"));
 
@@ -261,6 +271,9 @@
     const root = document.documentElement;
     clearAttributes(root);
     root.setAttribute("lang", "en");
+    if (earlyTheme === "light") {
+      root.dataset.theme = "light";
+    }
 
     try {
       if ("adoptedStyleSheets" in document) {

@@ -9,12 +9,12 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0e0e11;
-      --surface: #16161b;
-      --surface-alt: #1d1d24;
+      --bg: #131314;
+      --surface: #1a1a1b;
+      --surface-alt: #212122;
       --border: rgba(255, 255, 255, 0.1);
-      --text: #f3f4f6;
-      --text-muted: #b3b7c2;
+      --text: #f1f1f1;
+      --text-muted: #b4b4b6;
       --accent: #ff1f40;
       --accent-soft: rgba(255, 31, 64, 0.14);
       --accent-border: rgba(255, 31, 64, 0.36);
@@ -170,7 +170,7 @@
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 13px;
-      color: #f8fafc;
+      color: #f1f1f1;
       background: var(--code-bg);
       padding: 2px 6px;
       border-radius: 5px;
@@ -247,7 +247,7 @@
             <strong>YouTube Session Cookies (<code>cookies</code> permission):</strong> When you use Live for YouTube, the extension's local service worker reads YouTube's <code>SAPISID</code>, <code>__Secure-3PAPISID</code>, and <code>__Secure-1PAPISID</code> cookies strictly in memory to compute the standard <code>SAPISIDHASH</code> authorization header required by YouTube's <code>/youtubei/v1/</code> endpoints (<code>guide</code>, <code>browse</code>, and <code>next</code> for signed-in live Subscriptions and watch metadata, as well as user-initiated <code>like/like</code>, <code>like/dislike</code>, <code>like/removelike</code>, <code>subscription/subscribe</code>, and <code>subscription/unsubscribe</code> actions on the Watch page). Cookie values are never saved to storage, logged, or sent to any server other than <code>https://www.youtube.com</code>.
           </li>
           <li>
-            <strong>Local Preferences, Hidden Lists &amp; Short-Term Caches (<code>storage</code> permission):</strong> Your display settings (display language, region, stream language, sort order, 24/7 loop filter, sidebar visibility, scrollbar preference, opt-in live redirect preference, and opt-in maximum quality cap), hidden streams and channels, a local game URL slug lookup table, and short-lived local caches of non-sensitive session metadata and recent home or subscription stream snapshots are saved exclusively on your device using <code>chrome.storage.local</code>. You can clear cached data and hidden items at any time inside Live for YouTube's Settings drawer or by removing the extension.
+            <strong>Local Preferences, Hidden Lists &amp; Short-Term Caches (<code>storage</code> permission):</strong> Your display settings (theme, display language, region, stream language, sort order, 24/7 loop filter, sidebar visibility, scrollbar preference, opt-in live redirect preference, and opt-in maximum quality cap), hidden streams and channels, a local game URL slug lookup table, and short-lived local caches of non-sensitive session metadata and recent home or subscription stream snapshots are saved exclusively on your device using <code>chrome.storage.local</code>. You can clear cached data and hidden items at any time inside Live for YouTube's Settings drawer or by removing the extension.
           </li>
         </ul>
       </section>

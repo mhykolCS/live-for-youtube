@@ -2,11 +2,17 @@
 
 html:not([data-ytlive-mounted="true"]),
 html:not([data-ytlive-mounted="true"]) body {
-  background: #0e0e10 !important;
+  background: #131314 !important;
   color: #f1f1f1 !important;
   margin: 0 !important;
   padding: 0 !important;
   overflow: hidden !important;
+}
+
+html[data-theme="light"]:not([data-ytlive-mounted="true"]),
+html[data-theme="light"]:not([data-ytlive-mounted="true"]) body {
+  background: #ffffff !important;
+  color: #0f0f0f !important;
 }
 
 html:not([data-ytlive-mounted="true"]) body > * {
