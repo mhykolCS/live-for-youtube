@@ -1,11 +1,10 @@
 <div align="center">
 
-<a href="#showcase">
-  <img src=".github/assets/hero.png" alt="Live for YouTube - Browse and Watch Live Streams" width="100%" />
-</a>
-
-<br />
-<br />
+<p>
+  <a href="#showcase">
+    <img src=".github/assets/hero.png" alt="Live for YouTube - Browse and Watch Live Streams" width="100%" />
+  </a>
+</p>
 
 <p>
   <a href="#installation"><img src="https://img.shields.io/badge/Version-1.2.0-ff1f40?style=for-the-badge&labelColor=18181b" alt="Version 1.2.0" /></a>
@@ -15,7 +14,7 @@
   <a href="#languages"><img src="https://img.shields.io/badge/Languages-6-27272a?style=for-the-badge&logo=googletranslate&logoColor=white&labelColor=18181b" alt="6 Languages" /></a>
 </p>
 
-<h3>Turn <code>live.youtube.com</code> into a fast, 100% local YouTube live stream directory and watch hub.</h3>
+<h3>Turn <code>live.youtube.com</code> into a fast, 100% local live stream directory and watch hub.</h3>
 
 <p>
   <a href="#showcase"><strong>Showcase</strong></a>
@@ -33,14 +32,16 @@
 
 </div>
 
----
+<br />
 
 ## Showcase
 
 ### Browse Live & Live Subscriptions
 
 <div align="center">
-  <img src=".github/assets/browse-live.png" alt="Browse Live stream directory and live Subscriptions sidebar" width="100%" />
+  <p>
+    <img src=".github/assets/browse-live.png" alt="Browse Live stream directory and live Subscriptions sidebar" width="100%" />
+  </p>
   <p>
     <img src="https://img.shields.io/badge/Hide_24%2F7_Loops-ff1f40?style=flat" alt="Hide 24/7 Loops" />
     <img src="https://img.shields.io/badge/Live_Subscriptions-27272a?style=flat" alt="Live Subscriptions" />
@@ -55,7 +56,9 @@
 ### Built-In Watch Page & Synced Live Chat
 
 <div align="center">
-  <img src=".github/assets/watch-live.png" alt="Built-in Watch page with custom player controls and synced Live Chat" width="100%" />
+  <p>
+    <img src=".github/assets/watch-live.png" alt="Built-in Watch page with custom player controls and synced Live Chat" width="100%" />
+  </p>
   <p>
     <img src="https://img.shields.io/badge/Custom_Player_Controls-ff1f40?style=flat" alt="Custom Player Controls" />
     <img src="https://img.shields.io/badge/Synced_Live_Chat-27272a?style=flat" alt="Synced Live Chat" />
@@ -70,7 +73,9 @@
 ### Browse Games Directory
 
 <div align="center">
-  <img src=".github/assets/browse-games.png" alt="Browse Games portrait 3:4 box-art directory" width="100%" />
+  <p>
+    <img src=".github/assets/browse-games.png" alt="Browse Games portrait 3:4 box-art directory" width="100%" />
+  </p>
   <p>
     <img src="https://img.shields.io/badge/3%3A4_Box--Art_Grid-ff1f40?style=flat" alt="3:4 Box-Art Grid" />
     <img src="https://img.shields.io/badge/Instant_Filter-27272a?style=flat" alt="Instant Filter" />
@@ -86,18 +91,26 @@
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src=".github/assets/settings.png" alt="Settings drawer with Dark and Light themes, playback cap, and discovery defaults" width="100%" />
       <p>
-        <strong>Settings &amp; Opt-In Controls</strong><br />
+        <img src=".github/assets/settings.png" alt="Settings drawer with Dark and Light themes, playback cap, and discovery defaults" width="100%" />
+      </p>
+      <p>
+        <strong>Settings &amp; Opt-In Controls</strong>
+      </p>
+      <p>
         <img src="https://img.shields.io/badge/Dark_%26_Light_Themes-ff1f40?style=flat" alt="Dark and Light Themes" />
         <img src="https://img.shields.io/badge/Opt--In_Max_Quality-27272a?style=flat" alt="Opt-In Max Quality" />
         <img src="https://img.shields.io/badge/Hidden_Items-27272a?style=flat" alt="Hidden Items" />
       </p>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src=".github/assets/youtube-sidebar.png" alt="Native Live shortcut added underneath Home in YouTube's sidebar" width="100%" />
       <p>
-        <strong>YouTube Sidebar Shortcut</strong><br />
+        <img src=".github/assets/youtube-sidebar.png" alt="Native Live shortcut added underneath Home in YouTube's sidebar" width="100%" />
+      </p>
+      <p>
+        <strong>YouTube Sidebar Shortcut</strong>
+      </p>
+      <p>
         <img src="https://img.shields.io/badge/Native_Live_Button-ff1f40?style=flat" alt="Native Live Button" />
         <img src="https://img.shields.io/badge/First--Time_Choice_Prompt-27272a?style=flat" alt="First-Time Choice Prompt" />
       </p>
@@ -105,7 +118,7 @@
   </tr>
 </table>
 
----
+<br />
 
 ## Features
 
@@ -142,20 +155,20 @@
   </tr>
 </table>
 
----
+<br />
 
 ## Languages
 
 <p>
-  <img src="https://img.shields.io/badge/English-27272a?style=flat" alt="English" />
-  <img src="https://img.shields.io/badge/English_(India)-27272a?style=flat" alt="English (India)" />
-  <img src="https://img.shields.io/badge/%E6%97%A5%E6%9C%AC%E8%AA%9E-27272a?style=flat" alt="Japanese" />
-  <img src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-27272a?style=flat" alt="Simplified Chinese" />
-  <img src="https://img.shields.io/badge/%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-27272a?style=flat" alt="Traditional Chinese" />
-  <img src="https://img.shields.io/badge/%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80-27272a?style=flat" alt="Hindi" />
+  <img src="https://img.shields.io/badge/English-en-27272a?style=flat&labelColor=18181b" alt="English (en)" />
+  <img src="https://img.shields.io/badge/English_(India)-en--IN-27272a?style=flat&labelColor=18181b" alt="English India (en-IN)" />
+  <img src="https://img.shields.io/badge/Japanese-ja-27272a?style=flat&labelColor=18181b" alt="Japanese (ja)" />
+  <img src="https://img.shields.io/badge/Simplified_Chinese-zh--CN-27272a?style=flat&labelColor=18181b" alt="Simplified Chinese (zh-CN)" />
+  <img src="https://img.shields.io/badge/Traditional_Chinese-zh--TW-27272a?style=flat&labelColor=18181b" alt="Traditional Chinese (zh-TW)" />
+  <img src="https://img.shields.io/badge/Hindi-hi-27272a?style=flat&labelColor=18181b" alt="Hindi (hi)" />
 </p>
 
----
+<br />
 
 ## Installation
 
@@ -169,7 +182,7 @@ Requires **Chrome 111+** (or another Manifest V3 Chromium browser such as Edge, 
 3. Click **Load unpacked** and select the `extension` folder inside the cloned repository.
 4. Click the **Live for YouTube** toolbar icon, click **Live** underneath **Home** on YouTube, or visit `https://live.youtube.com/`.
 
----
+<br />
 
 ## Privacy
 
