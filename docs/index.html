@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy | Live for YouTube</title>
+  <link rel="canonical" href="https://mhykolcs.github.io/live-for-youtube/privacy/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' fill='none'%3E%3Cpath d='M97 28L117.5 48.5V95A10.5 10.5 0 0 1 107 105.5H36.5L16 85L44 44Z' fill='%238B021E'/%3E%3Cpath d='M26.5 28H97L112 43V89.5A10.5 10.5 0 0 1 101.5 100H31L16 85V38.5A10.5 10.5 0 0 1 26.5 28Z' fill='%23FF1F40'/%3E%3Cpath d='M50.5 51Q50.5 45.5 55.3 48.2L78.7 61.3Q83.5 64 78.7 66.7L55.3 79.8Q50.5 82.5 50.5 77Z' fill='%23FFFFFF'/%3E%3Cpath d='M101.2 20.1A21 21 0 0 1 119.9 38.8' stroke='%23FF1F40' stroke-width='5.4' stroke-linecap='round'/%3E%3Cpath d='M26.8 107.9A21 21 0 0 1 8.1 89.2' stroke='%23FF1F40' stroke-width='5.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #131314;
+      --surface: #1a1a1b;
+      --surface-alt: #212122;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f1f1f1;
+      --text-muted: #b4b4b6;
+      --accent: #ff1f40;
+      --accent-soft: rgba(255, 31, 64, 0.14);
+      --accent-border: rgba(255, 31, 64, 0.36);
+      --code-bg: rgba(255, 255, 255, 0.07);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(760px 420px at 12% 0%, rgba(255, 31, 64, 0.11), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.65;
+      padding: 36px 20px 64px;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .brand-live {
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .brand-for {
+      font-weight: 500;
+      font-size: 16px;
+      color: var(--text-muted);
+    }
+
+    .repo-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .repo-link:hover {
+      background: var(--surface-alt);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    h1 {
+      font-size: 32px;
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+
+    .meta {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: #ffd0d7;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    section {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    h2 {
+      font-size: 18px;
+      line-height: 1.3;
+      color: #ffffff;
+    }
+
+    p, li {
+      color: var(--text-muted);
+      font-size: 15px;
+    }
+
+    strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: #f1f1f1;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+      word-break: break-word;
+    }
+
+    a {
+      color: #ff6b81;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 600px) {
+      .card {
+        padding: 24px 18px;
+      }
+
+      section {
+        padding: 18px;
+      }
+
+      h1 {
+        font-size: 26px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <a class="brand" href="https://github.com/mhykolCS/live-for-youtube" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 128 128" width="32" height="32" fill="none" aria-hidden="true">
+          <path d="M97 28L117.5 48.5V95A10.5 10.5 0 0 1 107 105.5H36.5L16 85L44 44Z" fill="#8B021E"/>
+          <path d="M26.5 28H97L112 43V89.5A10.5 10.5 0 0 1 101.5 100H31L16 85V38.5A10.5 10.5 0 0 1 26.5 28Z" fill="#FF1F40"/>
+          <path d="M50.5 51Q50.5 45.5 55.3 48.2L78.7 61.3Q83.5 64 78.7 66.7L55.3 79.8Q50.5 82.5 50.5 77Z" fill="#FFFFFF"/>
+          <path d="M101.2 20.1A21 21 0 0 1 119.9 38.8" stroke="#FF1F40" stroke-width="5.4" stroke-linecap="round"/>
+          <path d="M26.8 107.9A21 21 0 0 1 8.1 89.2" stroke="#FF1F40" stroke-width="5.4" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-wordmark">
+          <span class="brand-live">Live</span>
+          <span class="brand-for">for YouTube</span>
+        </span>
+      </a>
+      <a class="repo-link" href="https://github.com/mhykolCS/live-for-youtube" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </header>
+
+    <main class="card">
+      <div class="title-block">
+        <h1>Privacy Policy</h1>
+        <span class="meta">Effective Date: December 15, 2026</span>
+      </div>
+
+      <p>
+        Live for YouTube is a 100% local Chrome extension. We do not operate any backend servers, analytics, tracking, or telemetry, and we do not collect, store, sell, or transmit your personal data to any developer server or third party.
+      </p>
+
+      <section>
+        <h2>Data Accessed Locally</h2>
+        <p>
+          To display live YouTube streams, your live YouTube subscriptions, and the Watch page inside your browser, Live for YouTube performs all network requests directly from your browser to <code>https://www.youtube.com</code>:
+        </p>
+        <ul>
+          <li>
+            <strong>YouTube Session Cookies (<code>cookies</code> permission):</strong> When you use Live for YouTube, the extension's local service worker reads YouTube's <code>SAPISID</code>, <code>__Secure-3PAPISID</code>, and <code>__Secure-1PAPISID</code> cookies strictly in memory to compute the standard <code>SAPISIDHASH</code> authorization header required by YouTube's <code>/youtubei/v1/</code> endpoints (<code>guide</code>, <code>browse</code>, and <code>next</code> for signed-in live Subscriptions and watch metadata, as well as user-initiated <code>like/like</code>, <code>like/dislike</code>, <code>like/removelike</code>, <code>subscription/subscribe</code>, and <code>subscription/unsubscribe</code> actions on the Watch page). Cookie values are never saved to storage, logged, or sent to any server other than <code>https://www.youtube.com</code>.
+          </li>
+          <li>
+            <strong>Local Preferences, Hidden Lists &amp; Short-Term Caches (<code>storage</code> permission):</strong> Your display settings (theme, display language, region, stream language, sort order, 24/7 loop filter, sidebar visibility, scrollbar preference, opt-in live redirect preference, and opt-in maximum quality cap), hidden streams and channels, a local game URL slug lookup table, and short-lived local caches of non-sensitive session metadata and recent home or subscription stream snapshots are saved exclusively on your device using <code>chrome.storage.local</code>. You can clear cached data and hidden items at any time inside Live for YouTube's Settings drawer or by removing the extension.
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Network Requests &amp; Embedded Content</h2>
+        <p>
+          Live for YouTube communicates only with <code>https://www.youtube.com</code> (and loads media from YouTube's image CDNs, such as <code>https://i.ytimg.com</code>, <code>https://yt3.ggpht.com</code>, and <code>https://yt3.googleusercontent.com</code>) to retrieve live stream listings, games, search results, watch metadata, and signed-in live subscriptions, and renders its interface on <code>https://live.youtube.com</code>.
+        </p>
+        <p>
+          When watching a stream on <code>https://live.youtube.com/watch</code>, the extension embeds YouTube's standard player (<code>https://www.youtube.com/embed/...</code>) and YouTube Live Chat (<code>https://www.youtube.com/live_chat</code>), which interact directly with YouTube under Google's Privacy Policy. If you click the Gift button on the Watch page, a local script opens YouTube's native support and gifting dialog inside the embedded Live Chat frame; Live for YouTube never accesses payment or billing information. No requests are made to developer-owned servers or third-party analytics providers.
+        </p>
+      </section>
+
+      <section>
+        <h2>Data Sharing &amp; Sale</h2>
+        <p>
+          Live for YouTube does not collect, share, transfer, or sell user data to any developer server or third party.
+        </p>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>
+          If you have questions about this Privacy Policy, please open an issue on <a href="https://github.com/mhykolCS/live-for-youtube/issues" target="_blank" rel="noopener noreferrer">GitHub</a> or contact the developer via the support contact listed on the Live for YouTube Chrome Web Store listing.
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Live for YouTube is an unofficial third-party browser extension and is not affiliated with, endorsed by, or sponsored by YouTube or Google LLC.
+    </footer>
+  </div>
+</body>
+</html>

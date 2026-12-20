@@ -1,0 +1,901 @@
+/* ==========================================================================
+   YouTube Live 2026 YouTube Delhi Frosted-Glass Watch Controls
+   Activated strictly when html.ytlive-custom-player is set (live.youtube.com
+   watch iframe with ytlive_player=1). Zero effect on normal YouTube embeds.
+   ========================================================================== */
+
+html.ytlive-custom-player,
+html.ytlive-custom-player body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  background: #0a0a0b !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Hide YouTube's native embed UI chrome while preserving video, captions, ads, and errors */
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-chrome-top,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-chrome-bottom,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-gradient-top,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-gradient-bottom,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-pause-overlay,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-pause-overlay-container,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-watermark,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-youtube-button,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-large-play-button,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-cued-thumbnail-overlay,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-ce-element,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-endscreen-content,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-spinner,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-bezel-text-wrapper,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-bezel,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-title,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-show-cards-title,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-cards-button,
+html.ytlive-custom-player #movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-impression-link {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* Hide ytembeds modern overlay wrappers cleanly while keeping ads & errors intact */
+html.ytlive-custom-player.ytlive-controls-ready:not(.ytlive-passthrough) [data-ytlive-hide="1"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* Lift YouTube captions cleanly above the Delhi bottom control pills when visible */
+html.ytlive-custom-player.ytlive-chrome-visible .ytp-caption-window-bottom {
+  margin-bottom: 66px !important;
+  transition: margin-bottom 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+html.ytlive-custom-player .ytp-caption-window-bottom {
+  transition: margin-bottom 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+/* ==========================================================================
+   Overlay Root
+   ========================================================================== */
+
+#ytlivePlayerOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483640;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-family: "Roboto", "YouTube Noto", Arial, sans-serif;
+  color: #ffffff;
+  pointer-events: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#ytlivePlayerOverlay:lang(ja) {
+  font-family: "Roboto", "YouTube Noto", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+}
+
+#ytlivePlayerOverlay:lang(zh-CN) {
+  font-family: "Roboto", "YouTube Noto", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+#ytlivePlayerOverlay:lang(zh-TW) {
+  font-family: "Roboto", "YouTube Noto", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+}
+
+#ytlivePlayerOverlay:lang(hi) {
+  font-family: "Roboto", "YouTube Noto", "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+}
+
+#ytlivePlayerOverlay.is-passthrough {
+  display: none !important;
+}
+
+#ytlivePlayerOverlay.is-idle {
+  cursor: none;
+}
+
+.ytlp-hit-area {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#ytlivePlayerOverlay.is-idle .ytlp-hit-area {
+  cursor: none;
+}
+
+/* ==========================================================================
+   Center Play Button, Buffering Spinner & Action Bezel
+   ========================================================================== */
+
+.ytlp-unmute-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 6;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 28px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 0.2s cubic-bezier(0.05, 0, 0, 1), transform 0.16s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-unmute-btn.is-visible {
+  display: inline-flex;
+}
+
+.ytlp-unmute-btn:hover {
+  background: rgba(0, 0, 0, 0.76);
+}
+
+.ytlp-unmute-btn:active {
+  transform: scale(0.96);
+}
+
+.ytlp-unmute-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.ytlp-big-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: 68px;
+  height: 48px;
+  border: none;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.2s cubic-bezier(0.05, 0, 0, 1), transform 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-big-play.is-visible {
+  display: flex;
+}
+
+.ytlp-big-play:hover {
+  background: #ff0033;
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.ytlp-big-play svg {
+  width: 28px;
+  height: 28px;
+}
+
+.ytlp-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  z-index: 3;
+  border-radius: 50%;
+  border: 3.5px solid rgba(255, 255, 255, 0.88);
+  clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 50%);
+  pointer-events: none;
+  display: none;
+  animation: ytlpSpin 0.82s linear infinite;
+}
+
+.ytlp-spinner.is-visible {
+  display: block;
+}
+
+@keyframes ytlpSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ytlp-bezel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.84);
+  z-index: 3;
+  min-width: 60px;
+  height: 60px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.ytlp-bezel svg {
+  width: 28px;
+  height: 28px;
+}
+
+.ytlp-bezel.is-popping {
+  animation: ytlpBezelPop 0.54s cubic-bezier(0.05, 0, 0, 1) forwards;
+}
+
+@keyframes ytlpBezelPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.76);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+}
+
+/* ==========================================================================
+   Bottom Control Chrome (YouTube 2026 Delhi Frosted Glass Pills)
+   ========================================================================== */
+
+.ytlp-chrome {
+  position: relative;
+  z-index: 5;
+  padding: 52px 12px 12px;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.62) 0%,
+    rgba(0, 0, 0, 0.24) 48%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.22s cubic-bezier(0, 0, 0.2, 1);
+}
+
+#ytlivePlayerOverlay.is-visible .ytlp-chrome,
+#ytlivePlayerOverlay.is-paused .ytlp-chrome,
+#ytlivePlayerOverlay.is-menu-open .ytlp-chrome,
+#ytlivePlayerOverlay.is-scrubbing .ytlp-chrome {
+  opacity: 1;
+}
+
+#ytlivePlayerOverlay:not(.is-visible):not(.is-paused):not(.is-menu-open):not(.is-scrubbing) .ytlp-chrome {
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Timeline / Scrubber Bar (YouTube 2026 Red-Magenta Gradient)
+   ========================================================================== */
+
+.ytlp-progress-wrap {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ytlp-progress-wrap.is-nonseekable {
+  cursor: default;
+}
+
+.ytlp-progress-rail {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: height 0.14s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-progress-wrap:not(.is-nonseekable):hover .ytlp-progress-rail,
+#ytlivePlayerOverlay.is-scrubbing .ytlp-progress-rail {
+  height: 5px;
+}
+
+.ytlp-progress-buffered,
+.ytlp-progress-hover,
+.ytlp-progress-played {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: 999px;
+  width: 0%;
+  pointer-events: none;
+}
+
+.ytlp-progress-buffered {
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.ytlp-progress-hover {
+  background: rgba(255, 255, 255, 0.5);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.ytlp-progress-wrap:not(.is-nonseekable):hover .ytlp-progress-hover {
+  opacity: 1;
+}
+
+.ytlp-progress-played {
+  background: linear-gradient(to right, #ff0033 78%, #ff2791 100%);
+}
+
+.ytlp-progress-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ff0033;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.12s cubic-bezier(0.05, 0, 0, 1);
+  pointer-events: none;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.48);
+}
+
+.ytlp-progress-wrap:not(.is-nonseekable):hover .ytlp-progress-thumb,
+#ytlivePlayerOverlay.is-scrubbing .ytlp-progress-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.ytlp-hover-time {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.ytlp-progress-wrap:not(.is-nonseekable):hover .ytlp-hover-time.has-text,
+#ytlivePlayerOverlay.is-scrubbing .ytlp-hover-time.has-text {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Controls Row & Frosted Glass Pills
+   ========================================================================== */
+
+.ytlp-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 40px;
+}
+
+.ytlp-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Unified right-side Delhi frosted glass capsule */
+.ytlp-right {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 28px;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-shadow: 0 0 2px #000;
+}
+
+/* Shared button styling */
+.ytlp-btn {
+  position: relative;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 28px;
+  background: transparent;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Delhi inner pill hover halo */
+.ytlp-btn::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 32px;
+  border-radius: 28px;
+  background-color: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: background-color 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-btn:hover::before {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.ytlp-btn:active::before {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+#ytlivePlayerOverlay :focus,
+#ytlivePlayerOverlay :focus-visible {
+  outline: none;
+}
+
+.ytlp-btn.is-hidden {
+  display: none;
+}
+
+.ytlp-btn svg {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8));
+}
+
+/* Standalone circular frosted Play/Pause pill */
+.ytlp-play-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.ytlp-play-btn::before {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.ytlp-play-btn svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.16s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-play-btn:active svg {
+  transform: scale(0.9);
+}
+
+/* Volume Pill (circle that smoothly expands into capsule with slider) */
+.ytlp-volume-group {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  border-radius: 28px;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.ytlp-mute-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.ytlp-mute-btn::before {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.ytlp-mute-btn svg {
+  width: 21px;
+  height: 21px;
+  overflow: visible;
+}
+
+.ytlp-vol-ripple-sm,
+.ytlp-vol-ripple-lg {
+  transition: transform 0.18s cubic-bezier(0.05, 0, 0, 1), opacity 0.16s ease;
+}
+
+.ytlp-volume-slider-wrap {
+  width: 0;
+  height: 40px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  opacity: 0;
+  transition:
+    width 0.22s cubic-bezier(0.05, 0, 0, 1),
+    padding 0.22s cubic-bezier(0.05, 0, 0, 1),
+    opacity 0.18s ease;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ytlp-volume-group:hover .ytlp-volume-slider-wrap,
+.ytlp-volume-group:focus-within .ytlp-volume-slider-wrap,
+.ytlp-volume-group.is-dragging .ytlp-volume-slider-wrap {
+  width: 72px;
+  padding: 0 14px 0 4px;
+  opacity: 1;
+}
+
+.ytlp-volume-rail {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.ytlp-volume-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  width: 100%;
+}
+
+.ytlp-volume-thumb {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-volume-group.is-dragging .ytlp-volume-thumb,
+.ytlp-volume-slider-wrap:hover .ytlp-volume-thumb {
+  transform: translate(-50%, -50%) scale(1.16);
+}
+
+/* Standalone frosted Live / Time capsule pill */
+.ytlp-live-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
+  border: none;
+  border-radius: 28px;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 2px #000;
+  cursor: pointer;
+  transition: background 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-live-btn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 24px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-live-btn:hover::before {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.ytlp-live-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ytlp-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff0033;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease;
+}
+
+.ytlp-live-btn.is-behind .ytlp-live-dot {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.ytlp-live-btn.is-vod .ytlp-live-dot {
+  display: none;
+}
+
+.ytlp-live-behind {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12.5px;
+}
+
+/* Captions active indicator pill (no one-sided border) */
+.ytlp-captions-btn.is-active::before {
+  background-color: rgba(255, 0, 51, 0.32);
+}
+
+/* Settings Cogwheel spring rotation animation */
+.ytlp-settings-btn svg {
+  transition: transform 0.26s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-settings-btn.is-open svg {
+  transform: rotate(45deg);
+}
+
+.ytlp-quality-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  padding: 0 3.5px;
+  border-radius: 3px;
+  background: #ff0033;
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  display: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.ytlp-quality-badge.is-visible {
+  display: inline-block;
+}
+
+/* Fullscreen diagonal arrows hover pulse animation */
+.ytlp-fs-btn svg {
+  transition: transform 0.2s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-fs-btn:hover svg {
+  animation: ytlpFsPulse 0.36s cubic-bezier(0.05, 0, 0, 1);
+}
+
+@keyframes ytlpFsPulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.13);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Theater button subtle scale feedback */
+.ytlp-theater-btn svg {
+  transition: transform 0.18s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-theater-btn:active svg {
+  transform: scale(0.9);
+}
+
+/* ==========================================================================
+   Settings Popover Menu (YouTube 2026 Frosted Glass Panel)
+   ========================================================================== */
+
+.ytlp-menu {
+  position: absolute;
+  right: 12px;
+  bottom: 72px;
+  z-index: 10;
+  width: 268px;
+  max-height: min(370px, calc(100vh - 100px));
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(24, 24, 25, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  display: none;
+  pointer-events: auto;
+  transform-origin: bottom right;
+}
+
+.ytlp-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.ytlp-menu.is-open {
+  display: block;
+  animation: ytlpMenuIn 0.16s cubic-bezier(0.05, 0, 0, 1);
+}
+
+@keyframes ytlpMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ytlp-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-menu-header:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ytlp-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #f1f1f1;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s cubic-bezier(0.05, 0, 0, 1);
+}
+
+.ytlp-menu-item:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.ytlp-menu-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ytlp-menu-item-left svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.ytlp-menu-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #c5c5c6;
+  font-size: 12.5px;
+  min-width: 0;
+  max-width: 145px;
+  flex-shrink: 1;
+}
+
+.ytlp-menu-item-right > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ytlp-menu-check {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.ytlp-menu-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+.ytlp-menu-tag.is-hd {
+  background: rgba(255, 0, 51, 0.28);
+  color: #ff7a92;
+}
